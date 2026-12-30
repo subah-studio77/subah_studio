@@ -29,6 +29,8 @@ AMBER = 0xC97B2D
 IVORY = 0xF4EDE1
 
 ROLES = [  # (name, colour, hoist) top -> bottom
+    ("👑 إدارة عليا", 0xC97B2D, True),
+    ("🛡️ إداري", 0x12A5B8, True),
     ("👑 المؤسس", TEAL, True),
     ("🛠️ فريق التطوير", 0x0E7C86, True),
     ("🛡️ المشرفون", 0x2E9E6B, True),
@@ -103,6 +105,8 @@ RULES = [
 ]
 
 TICKET_TYPES = [
+    ("استفسارات", "❓", "عندك سؤال عن اللعبة أو السيرفر؟ اسألنا هنا"),
+    ("شكاوي", "📢", "شكوى على لاعب أو مشرف أو مشكلة باللعبة"),
     ("دعم عام", "🛎️", "سؤال أو مشكلة عامة"),
     ("بلاغ عن لاعب", "🚨", "بلّغ عن لاعب مخالف"),
     ("تقديم مختبر", "🧪", "قدّم لتجربة اللعبة قبل الإطلاق"),
@@ -180,7 +184,7 @@ async def open_ticket(interaction: discord.Interaction, label: str):
             view_channel=True, send_messages=True, read_message_history=True),
         guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True),
     }
-    for role_name in ("🛡️ المشرفون", "🛠️ فريق التطوير", "👑 المؤسس"):
+    for role_name in ("🛡️ المشرفون", "🛠️ فريق التطوير", "👑 المؤسس", "🛡️ إداري", "👑 إدارة عليا"):
         role = discord.utils.get(guild.roles, name=role_name)
         if role:
             overwrites[role] = discord.PermissionOverwrite(
@@ -263,7 +267,7 @@ async def on_member_remove(member: discord.Member):
 async def on_message(message: discord.Message):
     if message.author.bot or not message.guild:
         return
-    staff = any(r.name in ("👑 المؤسس", "🛠️ فريق التطوير", "🛡️ المشرفون")
+    staff = any(r.name in ("👑 المؤسس", "🛠️ فريق التطوير", "🛡️ المشرفون", "🛡️ إداري", "👑 إدارة عليا")
                 for r in getattr(message.author, "roles", []))
     if not staff:
         if INVITE_RE.search(message.content):
@@ -315,7 +319,7 @@ async def build_server(guild: discord.Guild):
             created.append(f"رتبة {name}")
 
     staff_roles = [discord.utils.get(guild.roles, name=n)
-                   for n in ("👑 المؤسس", "🛠️ فريق التطوير", "🛡️ المشرفون")]
+                   for n in ("👑 المؤسس", "🛠️ فريق التطوير", "🛡️ المشرفون", "🛡️ إداري", "👑 إدارة عليا")]
     for cat_name, channels in STRUCTURE:
         category = discord.utils.get(guild.categories, name=cat_name)
         if not category:
@@ -356,8 +360,14 @@ async def build_server(guild: discord.Guild):
     if rules_ch and not [m async for m in rules_ch.history(limit=1)]:
         await rules_ch.send(embed=rules_embed())
     ticket_ch = find_channel(guild, "افتح-تذكرة")
-    if ticket_ch and not [m async for m in ticket_ch.history(limit=1)]:
-        await ticket_ch.send(embed=ticket_embed(), view=TicketView())
+    if ticket_ch:
+        async for m in ticket_ch.history(limit=20):
+            if m.author == guild.me:
+                try:
+                    await m.delete()
+                except discord.HTTPException:
+                    pass
+        await ticket_ch.send(embed=ticket_embed(), view=TicketView(), file=ticket_banner_file())
 
     return created
 
@@ -381,9 +391,19 @@ def rules_embed():
 
 def ticket_embed():
     lines = "\n".join(f"{e} **{label}** — {desc}" for label, e, desc in TICKET_TYPES)
-    return embed("🎫 افتح تذكرة",
-                 "اختر نوع التذكرة من الأزرار تحت، وبيفتح لك قناة خاصة مع فريقنا.\n\n" + lines,
-                 SAND)
+    e = embed("🎫 مركز دعم تاجر السبح",
+              "🌴 أهلاً بك في واحة الدعم! اختر نوع التذكرة من الأزرار تحت، "
+              "وبيفتح لك روم خاص بينك وبين فريق الإدارة.\n\n" + lines +
+              "\n\n⏰ نرد عادة خلال ساعات. لا ترسل كلمة مرورك أبداً — الإدارة ما تطلبها.",
+              SAND)
+    e.set_image(url="attachment://ticket-banner.webp")
+    return e
+
+
+def ticket_banner_file():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "assets", "ticket-banner.webp")
+    return discord.File(path, filename="ticket-banner.webp") if os.path.exists(path) else None
 
 
 @bot.tree.command(name="post-rules", description="نشر القوانين في قناتها")
@@ -402,7 +422,7 @@ async def ticket_panel(interaction: discord.Interaction):
         await interaction.response.send_message("للإدارة فقط.", ephemeral=True)
         return
     ch = find_channel(interaction.guild, "افتح-تذكرة") or interaction.channel
-    await ch.send(embed=ticket_embed(), view=TicketView())
+    await ch.send(embed=ticket_embed(), view=TicketView(), file=ticket_banner_file())
     await interaction.response.send_message(f"✅ نُشرت لوحة التذاكر في {ch.mention}", ephemeral=True)
 
 
