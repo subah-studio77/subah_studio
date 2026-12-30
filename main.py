@@ -1515,12 +1515,30 @@ async def handle_extra_commands(message):
         return True
     if text.startswith("سجل"):
         target = message.mentions[0] if message.mentions else message.author
-        await message.channel.send("🖨️ جاري طباعة الورقة…")
+        msg = await message.channel.send("🖨️ جاري طباعة الورقة…")
+        for frame in ("🖨️ جاري طباعة الورقة.  ", "🖨️ جاري طباعة الورقة.. ",
+                      "🖨️ جاري طباعة الورقة..."):
+            await asyncio.sleep(0.6)
+            try:
+                await msg.edit(content=frame)
+            except discord.HTTPException:
+                pass
         rec = _warnings.get(f"{message.guild.id}:{target.id}", {})
         if not isinstance(rec, dict):
             rec = {}
-        card = make_record_card(target, rec)
-        await message.channel.send(file=discord.File(card, filename="record.png"))
+        try:
+            card = make_record_card(target, rec)
+            await message.channel.send(
+                file=discord.File(card, filename="record.png"))
+        except Exception as e:
+            print("record card failed", e)
+            joined = target.joined_at.strftime("%Y-%m-%d") if target.joined_at else "-"
+            await message.channel.send(embed=embed(
+                f"🗂️ سجل {target.display_name}",
+                f"الحساب: {target.name}\nدخل السيرفر: {joined}\n"
+                f"إنشاء الحساب: {target.created_at:%Y-%m-%d}\n"
+                f"🔴 قوية: {rec.get('قوية', 0)} | 🟡 متوسطة: {rec.get('متوسطة', 0)} "
+                f"| 🟢 خفيفة: {rec.get('خفيفة', 0)}", SAND))
         return True
     if text.startswith("مخالفات"):
         target = message.mentions[0] if message.mentions else message.author
@@ -1562,7 +1580,8 @@ def make_record_card(member, rec):
     font_path = os.path.join(ASSETS, "arabic-bold.ttf")
     if not os.path.exists(font_path):
         try:
-            import urllib.request
+            import urllib.request, socket
+            socket.setdefaulttimeout(10)
             urllib.request.urlretrieve(
                 "https://github.com/google/fonts/raw/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf",
                 font_path)
