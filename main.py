@@ -58,7 +58,7 @@ STRUCTURE = [
         ("🔊・مجلس-الواحة", "voice", False, False),
     ]),
     ("╭─ ⛏️ ━━ البرّ ━━ ⛏️ ─╮", [
-        ("🔥・التسريبات", "text", True, False),
+        ("🔥・التسريبات-والأخبار", "text", True, False),
         ("💡・الاقتراحات", "forum", False, False),
     ]),
     ("╭─ 🛎️ ━━ الدعم ━━ 🛎️ ─╮", [
@@ -270,6 +270,8 @@ class SubahBot(commands.Bot):
         self.add_view(TicketView())
         self.add_view(CloseTicketView())
         self.add_view(ProtectionView())
+        if not daily_tip.is_running():
+            daily_tip.start()
         await self.tree.sync()
 
 
@@ -457,6 +459,49 @@ async def punish(message, reason):
             f"السبب: {reason}\nالإجراء: {action}\nالمخالفات: {n}/5", AMBER))
 
 
+# ---------- Smart system ----------
+SMART_FAQ = [
+    (("متى تنزل", "متى اللعبة", "موعد", "نزول اللعبة"),
+     "🌴 اللعبة قيد التطوير في SUBAH STUDIO، وأول خبر رسمي بينزل في 🔥・التسريبات-والأخبار."),
+    (("كيف العب", "كيف ألعب", "طريقة اللعب"),
+     "⛏️ دورة اللعب: اخرج للبرّ واكسر الأحجار بالفأس، ارجع الورشة واصنع سبحتك، وبعها في كشكك بالسوق."),
+    (("رابط اللعبة", "رابط"),
+     "🔗 رابط اللعبة بينزل في 📣・الإعلانات أول ما تفتح."),
+    (("سبحة", "سبح"),
+     "📿 السبح 33 أو 99 حبة، تنصنع بالورشة من حجر واحد أو أحجار مدمجة."),
+    (("مزاد", "حجر نادر", "أحجار نادرة"),
+     "💎 الأحجار النادرة تنباع بالمزاد داخل اللعبة بين اللاعبين."),
+]
+_smart_cooldown = {}
+
+async def smart_reply(message):
+    if "المجلس-العام" not in message.channel.name:
+        return
+    now = datetime.now(timezone.utc).timestamp()
+    if now - _smart_cooldown.get(message.channel.id, 0) < 30:
+        return
+    for keys, answer in SMART_FAQ:
+        if any(k in message.content for k in keys):
+            _smart_cooldown[message.channel.id] = now
+            await message.reply(answer, mention_author=False)
+            return
+
+from discord.ext import tasks
+TIPS = [
+    "💡 نصيحة الواحة: الحجر النظيف بعد التلميع يبيع أغلى في الكشك.",
+    "💡 نصيحة الواحة: كل ما بعدت في البرّ، زادت فرصة الأحجار النادرة.",
+    "💡 نصيحة الواحة: سبحة 99 حبة من حجر مدمج تجذب المزايدين.",
+    "💡 نصيحة الواحة: طوّر فأسك أول، بيفتح لك أحجار أصعب وأغلى.",
+]
+
+@tasks.loop(hours=24)
+async def daily_tip():
+    for guild in bot.guilds:
+        ch = find_channel(guild, "المجلس-العام")
+        if ch:
+            await ch.send(random.choice(TIPS))
+
+
 bot = SubahBot()
 
 
@@ -565,6 +610,7 @@ async def on_message(message: discord.Message):
                 pass
             dq.clear()
     await award_xp(message)
+    await smart_reply(message)
     _cmd = message.content.strip().lower()
     _cmd_word = _cmd.split()[0].strip("!/.") if _cmd.split() else ""
     if _cmd_word in ("p", "لفل", "مستواي", "مستوى", "رانك", "rank", "level", "xp"):
@@ -817,6 +863,12 @@ async def build_server(guild: discord.Guild):
                                                 overwrites=overwrites)
             created.append(f"قناة {ch_name}")
 
+    for ch in guild.text_channels:
+        if ch.name.endswith("التسريبات"):
+            try:
+                await ch.edit(name="🔥・التسريبات-والأخبار")
+            except discord.HTTPException:
+                pass
     # تنظيف الرومات الزايدة من الهيكل القديم
     obsolete = ["روابط-اللعبة", "الأسئلة-الشائعة", "اختر-رتبك", "يوميات-التطوير",
                 "أخبار-المختبرين", "بلاغات-الأخطاء", "الأحجار-النادرة",
@@ -863,6 +915,23 @@ async def build_server(guild: discord.Guild):
                 except discord.HTTPException:
                     pass
         await ticket_ch.send(embed=ticket_embed(), view=TicketView(), file=ticket_banner_file())
+    leaks_ch = find_channel(guild, "التسريبات")
+    if leaks_ch and not [m async for m in leaks_ch.history(limit=5)
+                         if m.author == guild.me]:
+        e = embed("🔥 التسريبات والأخبار — تاجر السبح",
+                  "🌴 هنا أول مكان توصله أخبار اللعبة قبل الكل:\n\n"
+                  "⛏️ **البرّ:** أحجار خام تنتظر فأسك\n"
+                  "📿 **الورشة:** قصّ ولمّع وركّب سبحتك 33 أو 99 حبة\n"
+                  "🏪 **الكشك:** بع إنتاجك في السوق وطوّر معداتك\n"
+                  "💎 **المزاد:** الأحجار النادرة لأعلى سعر\n\n"
+                  "اللعبة قيد التطوير في SUBAH STUDIO… ترقبوا أول تسريب قريب 👀",
+                  TEAL)
+        e.set_image(url="attachment://ticket-banner.jpg")
+        msg = await leaks_ch.send(embed=e, file=ticket_banner_file())
+        try:
+            await msg.pin()
+        except discord.HTTPException:
+            pass
     prot_ch = find_channel(guild, "الحماية")
     if prot_ch:
         async for m in prot_ch.history(limit=20):
