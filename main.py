@@ -396,14 +396,14 @@ def ticket_embed():
               "وبيفتح لك روم خاص بينك وبين فريق الإدارة.\n\n" + lines +
               "\n\n⏰ نرد عادة خلال ساعات. لا ترسل كلمة مرورك أبداً — الإدارة ما تطلبها.",
               SAND)
-    e.set_image(url="attachment://ticket-banner.webp")
+    e.set_image(url="attachment://ticket-banner.jpg")
     return e
 
 
 def ticket_banner_file():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "assets", "ticket-banner.webp")
-    return discord.File(path, filename="ticket-banner.webp") if os.path.exists(path) else None
+                        "assets", "ticket-banner.jpg")
+    return discord.File(path, filename="ticket-banner.jpg") if os.path.exists(path) else None
 
 
 @bot.tree.command(name="post-rules", description="نشر القوانين في قناتها")
