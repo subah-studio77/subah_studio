@@ -45,44 +45,29 @@ ROLES = [  # (name, colour, hoist) top -> bottom
 
 # category -> [(channel, kind, readonly, hidden)]  kind: text/voice/forum
 STRUCTURE = [
-    ("🌴 الواحة — ابدأ هنا", [
+    ("╭─ 🌴 ━━ الواحة ━━ 🌴 ─╮", [
         ("👋・الترحيب", "text", True, False),
         ("📜・القوانين", "text", True, False),
         ("📣・الإعلانات", "text", True, False),
-        ("🔗・روابط-اللعبة", "text", True, False),
-        ("❓・الأسئلة-الشائعة", "text", True, False),
-        ("🎭・اختر-رتبك", "text", True, False),
     ]),
-    ("⛏️ البرّ — تطوير اللعبة", [
-        ("🔥・التسريبات", "text", True, False),
-        ("🛠️・يوميات-التطوير", "text", True, False),
-        ("🧪・أخبار-المختبرين", "text", True, False),
-        ("💡・الاقتراحات", "forum", False, False),
-        ("🐞・بلاغات-الأخطاء", "forum", False, False),
-    ]),
-    ("📿 السوق — المجتمع", [
+    ("╭─ 📿 ━━ المجلس ━━ 📿 ─╮", [
         ("💬・المجلس-العام", "text", False, False),
-        ("📿・عرض-السبح", "text", False, False),
-        ("💎・الأحجار-النادرة", "text", False, False),
+        ("✨・عرض-السبح", "text", False, False),
         ("🎬・مقاطع-وصور", "text", False, False),
-        ("🤖・أوامر-البوتات", "text", False, False),
-        ("مجلس الواحة", "voice", False, False),
-        ("رحلة البرّ", "voice", False, False),
+        ("🔊・مجلس-الواحة", "voice", False, False),
     ]),
-    ("🎉 الفعاليات", [
-        ("🏆・المسابقات", "text", False, False),
-        ("🎁・السحوبات", "text", True, False),
-        ("🗳️・التصويتات", "text", False, False),
+    ("╭─ ⛏️ ━━ البرّ ━━ ⛏️ ─╮", [
+        ("🔥・التسريبات", "text", True, False),
+        ("💡・الاقتراحات", "forum", False, False),
     ]),
-    ("🛎️ الدعم", [
+    ("╭─ 🛎️ ━━ الدعم ━━ 🛎️ ─╮", [
         ("🎫・افتح-تذكرة", "text", True, False),
     ]),
-    ("🔒 الإدارة", [
+    ("╭─ 🔒 ━━ الإدارة ━━ 🔒 ─╮", [
+        ("🛡️・الحماية", "text", True, True),
         ("👑・مجلس-الإدارة", "text", False, True),
         ("🧾・سجل-الإشراف", "text", False, True),
         ("🤖・سجل-البوتات", "text", False, True),
-        ("📥・التقديمات", "text", False, True),
-        ("🎫・التذاكر", "text", False, True),
     ]),
 ]
 
@@ -131,27 +116,56 @@ def find_channel(guild, fragment):
     return None
 
 
+class TicketModal(discord.ui.Modal):
+    def __init__(self, label):
+        super().__init__(title=f"🎫 {label}")
+        self.label = label
+        self.subject = discord.ui.TextInput(
+            label="الموضوع باختصار", placeholder="مثال: ما وصلني الحجر النادر",
+            max_length=80)
+        self.details = discord.ui.TextInput(
+            label="اشرح بالتفصيل", style=discord.TextStyle.paragraph,
+            placeholder="وش صار بالضبط؟ ومتى؟", max_length=1000)
+        self.add_item(self.subject)
+        self.add_item(self.details)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await open_ticket(interaction, self.label,
+                          str(self.subject), str(self.details))
+
+
+class TicketSelect(discord.ui.Select):
+    def __init__(self):
+        options = [discord.SelectOption(label=label, emoji=emoji, description=desc)
+                   for label, emoji, desc in TICKET_TYPES]
+        super().__init__(placeholder="🌴 اختر نوع التذكرة…",
+                         options=options, custom_id="ticket:select")
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(TicketModal(self.values[0]))
+
+
 class TicketView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-        for label, emoji, _ in TICKET_TYPES:
-            btn = discord.ui.Button(
-                label=label, emoji=emoji,
-                style=discord.ButtonStyle.secondary,
-                custom_id=f"ticket:{label}",
-            )
-            btn.callback = self._make_callback(label)
-            self.add_item(btn)
-
-    def _make_callback(self, label):
-        async def callback(interaction: discord.Interaction):
-            await open_ticket(interaction, label)
-        return callback
+        self.add_item(TicketSelect())
 
 
 class CloseTicketView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
+
+    @discord.ui.button(label="استلام التذكرة", emoji="🙋",
+                       style=discord.ButtonStyle.success, custom_id="ticket:claim")
+    async def claim(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_staff_member(interaction.user):
+            await interaction.response.send_message("ذا الزر للإدارة بس.", ephemeral=True)
+            return
+        button.disabled = True
+        button.label = f"استلمها {interaction.user.display_name}"
+        await interaction.response.edit_message(view=self)
+        await interaction.channel.send(
+            f"🙋 {interaction.user.mention} استلم التذكرة وبيتابع معك.")
 
     @discord.ui.button(label="إغلاق التذكرة", emoji="🔒",
                        style=discord.ButtonStyle.danger, custom_id="ticket:close")
@@ -170,7 +184,7 @@ class CloseTicketView(discord.ui.View):
             pass
 
 
-async def open_ticket(interaction: discord.Interaction, label: str):
+async def open_ticket(interaction: discord.Interaction, label: str, subject="", details=""):
     guild = interaction.guild
     name = f"تذكرة-{interaction.user.name}".lower()[:90]
     for ch in guild.text_channels:
@@ -189,15 +203,16 @@ async def open_ticket(interaction: discord.Interaction, label: str):
         if role:
             overwrites[role] = discord.PermissionOverwrite(
                 view_channel=True, send_messages=True)
-    category = discord.utils.get(guild.categories, name="🔒 الإدارة")
+    category = next((c for c in guild.categories if "الإدارة" in c.name), None)
     ch = await guild.create_text_channel(
         name, overwrites=overwrites, category=category,
         topic=f"{label} — {interaction.user} ({interaction.user.id})")
     await ch.send(
         content=interaction.user.mention,
-        embed=embed(f"🎫 {label}",
-                    "أهلاً بك في واحة الدعم 🌴\nاشرح موضوعك بالتفصيل، "
-                    "وفريقنا بيرد عليك بأسرع وقت. لا ترسل كلمة مرورك أبداً.",
+        embed=embed(f"🎫 {label} — {subject}" if subject else f"🎫 {label}",
+                    (f"**الموضوع:** {subject}\n**التفاصيل:** {details}\n\n" if subject else "")
+                    + "أهلاً بك في واحة الدعم 🌴 فريق الإدارة بيرد عليك هنا. "
+                      "لا ترسل كلمة مرورك أبداً.",
                     SAND),
         view=CloseTicketView())
     await interaction.response.send_message(
@@ -215,6 +230,7 @@ class SubahBot(commands.Bot):
     async def setup_hook(self):
         self.add_view(TicketView())
         self.add_view(CloseTicketView())
+        self.add_view(ProtectionView())
         await self.tree.sync()
 
 
@@ -301,6 +317,89 @@ async def on_message(message: discord.Message):
     await bot.process_commands(message)
 
 
+STAFF_ROLES = ("👑 إدارة عليا", "🛡️ إداري", "👑 المؤسس",
+               "🛠️ فريق التطوير", "🛡️ المشرفون")
+
+
+def is_staff_member(member) -> bool:
+    return getattr(member, "guild_permissions", None) is not None and (
+        member.guild_permissions.manage_guild
+        or any(r.name in STAFF_ROLES for r in getattr(member, "roles", [])))
+
+
+class ProtectionView(discord.ui.View):
+    """لوحة الحماية — أزرار الإدارة العليا في روم الحماية الخاص."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def _guard(self, interaction):
+        if not is_staff_member(interaction.user):
+            await interaction.response.send_message("🛡️ ذي اللوحة للإدارة العليا بس.",
+                                                    ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="حالة البوت", emoji="🤖",
+                       style=discord.ButtonStyle.secondary, custom_id="prot:status")
+    async def status(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        g = interaction.guild
+        await interaction.response.send_message(embed=embed(
+            "🤖 حالة SUBAH STUDIO",
+            f"السرعة: **{round(bot.latency * 1000)}ms**\n"
+            f"الأعضاء: **{g.member_count}**\nالرومات: **{len(g.channels)}**\n"
+            f"الرتب: **{len(g.roles)}**"), ephemeral=True)
+
+    @discord.ui.button(label="قفل المجلس العام", emoji="🔒",
+                       style=discord.ButtonStyle.danger, custom_id="prot:lock")
+    async def lock(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        ch = find_channel(interaction.guild, "المجلس-العام")
+        if ch:
+            await ch.set_permissions(interaction.guild.default_role,
+                                     send_messages=False)
+            await ch.send("🔒 قُفل المجلس مؤقتاً بقرار الإدارة.")
+        await interaction.response.send_message("🔒 قُفل المجلس العام.", ephemeral=True)
+
+    @discord.ui.button(label="فتح المجلس العام", emoji="🔓",
+                       style=discord.ButtonStyle.success, custom_id="prot:unlock")
+    async def unlock(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        ch = find_channel(interaction.guild, "المجلس-العام")
+        if ch:
+            await ch.set_permissions(interaction.guild.default_role,
+                                     send_messages=True)
+            await ch.send("🔓 فُتح المجلس، حياكم 🌴")
+        await interaction.response.send_message("🔓 فُتح المجلس العام.", ephemeral=True)
+
+    @discord.ui.button(label="تنظيف آخر 50 رسالة", emoji="🧹",
+                       style=discord.ButtonStyle.secondary, custom_id="prot:clean")
+    async def clean(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        ch = find_channel(interaction.guild, "المجلس-العام")
+        deleted = await ch.purge(limit=50) if ch else []
+        await interaction.response.send_message(
+            f"🧹 حُذفت {len(deleted)} رسالة من المجلس العام.", ephemeral=True)
+
+
+def protection_embed():
+    e = embed("🛡️ لوحة الحماية — الإدارة العليا",
+              "روم خاص بالإدارة العليا والإداريين بس 🔒\n\n"
+              "🤖 **حالة البوت** — سرعة وأعداد السيرفر\n"
+              "🔒 **قفل المجلس العام** — وقت الطوارئ والسبام\n"
+              "🔓 **فتح المجلس العام** — رجوع الوضع الطبيعي\n"
+              "🧹 **تنظيف** — حذف آخر 50 رسالة من المجلس\n\n"
+              "الحماية التلقائية شغالة دايماً: حذف دعوات السيرفرات، "
+              "كتم السبام، وسجل إشراف كامل.",
+              TEAL_DARK)
+    e.set_image(url="attachment://ticket-banner.jpg")
+    return e
+
+
 def is_staff(interaction: discord.Interaction) -> bool:
     return interaction.user.guild_permissions.manage_guild or \
         interaction.user.id == interaction.guild.owner_id
@@ -356,6 +455,25 @@ async def build_server(guild: discord.Guild):
                                                 overwrites=overwrites)
             created.append(f"قناة {ch_name}")
 
+    # تنظيف الرومات الزايدة من الهيكل القديم
+    obsolete = ["روابط-اللعبة", "الأسئلة-الشائعة", "اختر-رتبك", "يوميات-التطوير",
+                "أخبار-المختبرين", "بلاغات-الأخطاء", "الأحجار-النادرة",
+                "أوامر-البوتات", "رحلة البرّ", "المسابقات", "السحوبات",
+                "التصويتات", "التقديمات", "🎫・التذاكر"]
+    for ch in list(guild.channels):
+        if any(o in ch.name for o in obsolete):
+            try:
+                await ch.delete(reason="SUBAH STUDIO lean structure")
+                created.append(f"حُذف {ch.name}")
+            except discord.HTTPException:
+                pass
+    for cat in list(guild.categories):
+        if not cat.channels and "━" not in cat.name:
+            try:
+                await cat.delete(reason="SUBAH STUDIO lean structure")
+            except discord.HTTPException:
+                pass
+
     rules_ch = find_channel(guild, "القوانين")
     if rules_ch and not [m async for m in rules_ch.history(limit=1)]:
         await rules_ch.send(embed=rules_embed())
@@ -368,6 +486,16 @@ async def build_server(guild: discord.Guild):
                 except discord.HTTPException:
                     pass
         await ticket_ch.send(embed=ticket_embed(), view=TicketView(), file=ticket_banner_file())
+    prot_ch = find_channel(guild, "الحماية")
+    if prot_ch:
+        async for m in prot_ch.history(limit=20):
+            if m.author == guild.me:
+                try:
+                    await m.delete()
+                except discord.HTTPException:
+                    pass
+        await prot_ch.send(embed=protection_embed(), view=ProtectionView(),
+                           file=ticket_banner_file())
 
     return created
 
