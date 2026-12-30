@@ -117,21 +117,26 @@ def find_channel(guild, fragment):
 
 
 class TicketModal(discord.ui.Modal):
-    def __init__(self, label):
+    def __init__(self, label, priority="عادية"):
         super().__init__(title=f"🎫 {label}")
         self.label = label
+        self.priority = priority
         self.subject = discord.ui.TextInput(
             label="الموضوع باختصار", placeholder="مثال: ما وصلني الحجر النادر",
             max_length=80)
         self.details = discord.ui.TextInput(
             label="اشرح بالتفصيل", style=discord.TextStyle.paragraph,
             placeholder="وش صار بالضبط؟ ومتى؟", max_length=1000)
+        self.roblox = discord.ui.TextInput(
+            label="اسمك في Roblox (اختياري)", required=False, max_length=40)
         self.add_item(self.subject)
+        self.add_item(self.roblox)
         self.add_item(self.details)
 
     async def on_submit(self, interaction: discord.Interaction):
         await open_ticket(interaction, self.label,
-                          str(self.subject), str(self.details))
+                          str(self.subject), str(self.details),
+                          self.priority, str(self.roblox))
 
 
 class TicketSelect(discord.ui.Select):
@@ -142,7 +147,28 @@ class TicketSelect(discord.ui.Select):
                          options=options, custom_id="ticket:select")
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.send_modal(TicketModal(self.values[0]))
+        await interaction.response.send_message(
+            "⚡ وش أولوية تذكرتك؟", view=PriorityView(self.values[0]),
+            ephemeral=True)
+
+
+class PriorityView(discord.ui.View):
+    def __init__(self, label):
+        super().__init__(timeout=120)
+        self.label = label
+        for name, emoji, style in [
+                ("عادية", "🌴", discord.ButtonStyle.secondary),
+                ("مهمة", "⚡", discord.ButtonStyle.primary),
+                ("عاجلة", "🚨", discord.ButtonStyle.danger)]:
+            btn = discord.ui.Button(label=name, emoji=emoji, style=style)
+            btn.callback = self._cb(name)
+            self.add_item(btn)
+
+    def _cb(self, priority):
+        async def callback(interaction: discord.Interaction):
+            await interaction.response.send_modal(
+                TicketModal(self.label, priority))
+        return callback
 
 
 class TicketView(discord.ui.View):
@@ -184,7 +210,7 @@ class CloseTicketView(discord.ui.View):
             pass
 
 
-async def open_ticket(interaction: discord.Interaction, label: str, subject="", details=""):
+async def open_ticket(interaction: discord.Interaction, label: str, subject="", details="", priority="عادية", roblox=""):
     guild = interaction.guild
     name = f"تذكرة-{interaction.user.name}".lower()[:90]
     for ch in guild.text_channels:
@@ -207,10 +233,22 @@ async def open_ticket(interaction: discord.Interaction, label: str, subject="", 
     ch = await guild.create_text_channel(
         name, overwrites=overwrites, category=category,
         topic=f"{label} — {interaction.user} ({interaction.user.id})")
+    import random as _r
+    code = f"SUBAH-{_r.randint(1000, 9999)}"
+    faq = ""
+    text_all = (subject + " " + details)
+    if any(w in text_all for w in ("رابط", "العب", "ألعب", "دخول")):
+        faq = "\n\n💡 **رد ذكي:** رابط اللعبة بينزل في 📣・الإعلانات أول ما تفتح اللعبة."
+    elif any(w in text_all for w in ("سبحة", "سبح", "حبة")):
+        faq = "\n\n💡 **رد ذكي:** السبح تنصنع بالورشة (33 أو 99 حبة) وتنباع بكشك السوق بس."
+    elif any(w in text_all for w in ("حجر", "أحجار", "مزاد")):
+        faq = "\n\n💡 **رد ذكي:** الأحجار تنكسر بالفأس في البرّ، والنادرة تنباع بالمزاد داخل اللعبة."
     await ch.send(
         content=interaction.user.mention,
         embed=embed(f"🎫 {label} — {subject}" if subject else f"🎫 {label}",
-                    (f"**الموضوع:** {subject}\n**التفاصيل:** {details}\n\n" if subject else "")
+                    (f"**رقم التذكرة:** `{code}` | **الأولوية:** {priority}"
+                     + (f" | **Roblox:** {roblox}" if roblox else "")
+                     + f"\n**الموضوع:** {subject}\n**التفاصيل:** {details}{faq}\n\n" if subject else "")
                     + "أهلاً بك في واحة الدعم 🌴 فريق الإدارة بيرد عليك هنا. "
                       "لا ترسل كلمة مرورك أبداً.",
                     SAND),
@@ -427,6 +465,12 @@ async def build_server(guild: discord.Guild):
         for ch_name, kind, readonly, hidden in channels:
             existing = discord.utils.get(guild.channels, name=ch_name)
             if existing:
+                if existing.category_id != category.id:
+                    try:
+                        await existing.edit(category=category)
+                        created.append(f"نُقل {ch_name}")
+                    except discord.HTTPException:
+                        pass
                 continue
             overwrites = {}
             if hidden:
@@ -467,10 +511,25 @@ async def build_server(guild: discord.Guild):
                 created.append(f"حُذف {ch.name}")
             except discord.HTTPException:
                 pass
+    for ch in list(guild.channels):
+        if ch.name.lower() in ("general",) and ch.category is None:
+            try:
+                await ch.delete(reason="SUBAH STUDIO lean structure")
+                created.append(f"حُذف {ch.name}")
+            except discord.HTTPException:
+                pass
     for cat in list(guild.categories):
-        if not cat.channels and "━" not in cat.name:
+        if "━" not in cat.name and not any(
+                c.name in [n for n, *_ in sum([v for _, v in STRUCTURE], [])]
+                for c in cat.channels):
+            for ch in list(cat.channels):
+                try:
+                    await ch.delete(reason="SUBAH STUDIO lean structure")
+                except discord.HTTPException:
+                    pass
             try:
                 await cat.delete(reason="SUBAH STUDIO lean structure")
+                created.append(f"حُذف قسم {cat.name}")
             except discord.HTTPException:
                 pass
 
