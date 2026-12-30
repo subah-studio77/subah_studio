@@ -100,6 +100,60 @@ TICKET_TYPES = [
     ("صانع محتوى وشراكة", "🎬", "شراكات وصناعة محتوى"),
 ]
 
+TICKET_FORMS = {
+    "تقديم مختبر": [
+        ("اسمك في Roblox", "مثال: Gaber_311", False, True),
+        ("جهازك", "جوال / كمبيوتر / آيباد؟ ووش نوعه؟", False, True),
+        ("كم ساعة تلعب يومياً؟", "مثال: ساعتين بعد المدرسة", False, True),
+        ("ليش تبغى تكون مختبر؟", "وش بيضيف وجودك للعبة؟", True, True),
+        ("خبرتك باكتشاف الأخطاء", "لعبت ألعاب قبل الإطلاق؟ اذكرها", True, False),
+    ],
+    "تقديم مشرف": [
+        ("عمرك وبلدك", "مثال: 14، السعودية", False, True),
+        ("خبرتك بالإشراف", "سيرفرات أشرفت عليها وكم مدة؟", True, True),
+        ("كم ساعة تقدر تتواجد يومياً؟", "وبأي أوقات؟", False, True),
+        ("عضو يسب ويرفض يوقف، وش تسوي؟", "اشرح خطواتك", True, True),
+        ("ليش أنت مناسب؟", "اقنعنا باختصار", True, True),
+    ],
+    "شكاوي": [
+        ("ضد مين الشكوى؟", "اسم العضو أو المشرف", False, True),
+        ("وش صار بالضبط؟", "اشرح الموقف كامل", True, True),
+        ("متى صار؟", "اليوم والوقت تقريباً", False, True),
+        ("عندك دليل؟", "رابط صورة/مقطع أو اكتب: أرسله هنا", True, False),
+    ],
+    "بلاغ عن لاعب": [
+        ("اسم اللاعب المخالف", "في Roblox أو ديسكورد", False, True),
+        ("وش المخالفة؟", "غش / سب / استغلال ثغرة…", False, True),
+        ("اشرح اللي صار", "وين ومتى باللعبة؟", True, True),
+        ("عندك دليل؟", "رابط أو: أرسله هنا", True, False),
+    ],
+    "صانع محتوى وشراكة": [
+        ("رابط قناتك أو حسابك", "يوتيوب / تيك توك / تويتش", False, True),
+        ("عدد متابعينك", "تقريباً", False, True),
+        ("وش نوع المحتوى؟", "مقاطع لعب؟ بثوث؟ مراجعات؟", True, True),
+        ("وش فكرة الشراكة؟", "وش تبغى منا ووش تقدم؟", True, True),
+    ],
+    "استفسارات": [
+        ("سؤالك باختصار", "مثال: متى تنزل اللعبة؟", False, True),
+        ("اشرح سؤالك", "أي تفاصيل تساعدنا نجاوبك صح", True, True),
+        ("اسمك في Roblox (اختياري)", "", False, False),
+    ],
+    "دعم عام": [
+        ("الموضوع باختصار", "مثال: ما وصلني الحجر النادر", False, True),
+        ("اشرح المشكلة بالتفصيل", "وش صار؟ ومتى؟", True, True),
+        ("اسمك في Roblox (اختياري)", "", False, False),
+    ],
+}
+TICKET_CATEGORIES = {
+    "استفسارات": "╭─ ❓ ━━ تذاكر الاستفسارات ━━ ❓ ─╮",
+    "شكاوي": "╭─ 📢 ━━ تذاكر الشكاوي ━━ 📢 ─╮",
+    "دعم عام": "╭─ 🛎️ ━━ تذاكر الدعم ━━ 🛎️ ─╮",
+    "بلاغ عن لاعب": "╭─ 🚨 ━━ تذاكر البلاغات ━━ 🚨 ─╮",
+    "تقديم مختبر": "╭─ 🧪 ━━ تقديمات المختبرين ━━ 🧪 ─╮",
+    "تقديم مشرف": "╭─ 🛡️ ━━ تقديمات المشرفين ━━ 🛡️ ─╮",
+    "صانع محتوى وشراكة": "╭─ 🎬 ━━ الشراكات ━━ 🎬 ─╮",
+}
+
 INVITE_RE = re.compile(r"(discord\.gg|discord\.com/invite|discordapp\.com/invite)/\S+", re.I)
 
 
@@ -122,22 +176,20 @@ class TicketModal(discord.ui.Modal):
         super().__init__(title=f"🎫 {label}")
         self.label = label
         self.priority = priority
-        self.subject = discord.ui.TextInput(
-            label="الموضوع باختصار", placeholder="مثال: ما وصلني الحجر النادر",
-            max_length=80)
-        self.details = discord.ui.TextInput(
-            label="اشرح بالتفصيل", style=discord.TextStyle.paragraph,
-            placeholder="وش صار بالضبط؟ ومتى؟", max_length=1000)
-        self.roblox = discord.ui.TextInput(
-            label="اسمك في Roblox (اختياري)", required=False, max_length=40)
-        self.add_item(self.subject)
-        self.add_item(self.roblox)
-        self.add_item(self.details)
+        self.fields = []
+        for q, placeholder, paragraph, required in TICKET_FORMS.get(label, []):
+            item = discord.ui.TextInput(
+                label=q[:45], placeholder=placeholder[:100] or None,
+                style=discord.TextStyle.paragraph if paragraph
+                else discord.TextStyle.short,
+                required=required, max_length=1000 if paragraph else 120)
+            self.fields.append((q, item))
+            self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction):
-        await open_ticket(interaction, self.label,
-                          str(self.subject), str(self.details),
-                          self.priority, str(self.roblox))
+        answers = [(q, str(item)) for q, item in self.fields if str(item).strip()]
+        await open_ticket(interaction, self.label, answers=answers,
+                          priority=self.priority)
 
 
 class TicketSelect(discord.ui.Select):
@@ -211,7 +263,7 @@ class CloseTicketView(discord.ui.View):
             pass
 
 
-async def open_ticket(interaction: discord.Interaction, label: str, subject="", details="", priority="عادية", roblox=""):
+async def open_ticket(interaction: discord.Interaction, label: str, answers=None, priority="عادية"):
     guild = interaction.guild
     name = f"تذكرة-{interaction.user.name}".lower()[:90]
     for ch in guild.text_channels:
@@ -230,14 +282,20 @@ async def open_ticket(interaction: discord.Interaction, label: str, subject="", 
         if role:
             overwrites[role] = discord.PermissionOverwrite(
                 view_channel=True, send_messages=True)
-    category = next((c for c in guild.categories if "الإدارة" in c.name), None)
+    cat_name = TICKET_CATEGORIES.get(label, "")
+    category = discord.utils.get(guild.categories, name=cat_name)
+    if category is None:
+        category = await guild.create_category(
+            cat_name, overwrites={
+                guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                guild.me: discord.PermissionOverwrite(view_channel=True)})
     ch = await guild.create_text_channel(
         name, overwrites=overwrites, category=category,
         topic=f"{label} — {interaction.user} ({interaction.user.id})")
     import random as _r
     code = f"SUBAH-{_r.randint(1000, 9999)}"
     faq = ""
-    text_all = (subject + " " + details)
+    text_all = " ".join(v for _, v in (answers or []))
     if any(w in text_all for w in ("رابط", "العب", "ألعب", "دخول")):
         faq = "\n\n💡 **رد ذكي:** رابط اللعبة بينزل في 📣・الإعلانات أول ما تفتح اللعبة."
     elif any(w in text_all for w in ("سبحة", "سبح", "حبة")):
@@ -246,12 +304,11 @@ async def open_ticket(interaction: discord.Interaction, label: str, subject="", 
         faq = "\n\n💡 **رد ذكي:** الأحجار تنكسر بالفأس في البرّ، والنادرة تنباع بالمزاد داخل اللعبة."
     await ch.send(
         content=interaction.user.mention,
-        embed=embed(f"🎫 {label} — {subject}" if subject else f"🎫 {label}",
-                    (f"**رقم التذكرة:** `{code}` | **الأولوية:** {priority}"
-                     + (f" | **Roblox:** {roblox}" if roblox else "")
-                     + f"\n**الموضوع:** {subject}\n**التفاصيل:** {details}{faq}\n\n" if subject else "")
-                    + "أهلاً بك في واحة الدعم 🌴 فريق الإدارة بيرد عليك هنا. "
-                      "لا ترسل كلمة مرورك أبداً.",
+        embed=embed(f"🎫 {label}",
+                    f"**رقم التذكرة:** `{code}` | **الأولوية:** {priority} | 🔒 سرية\n\n"
+                    + "\n".join(f"**{q}:** {v}" for q, v in (answers or []))
+                    + f"{faq}\n\nأهلاً بك في واحة الدعم 🌴 ذي التذكرة سرية، "
+                      "تشوفها أنت والإدارة بس. لا ترسل كلمة مرورك أبداً.",
                     SAND),
         view=CloseTicketView())
     await interaction.response.send_message(
@@ -928,6 +985,14 @@ async def build_server(guild: discord.Guild):
             await msg.pin()
         except discord.HTTPException:
             pass
+    for cat_name in TICKET_CATEGORIES.values():
+        if not discord.utils.get(guild.categories, name=cat_name):
+            try:
+                await guild.create_category(cat_name, overwrites={
+                    guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                    guild.me: discord.PermissionOverwrite(view_channel=True)})
+            except discord.HTTPException:
+                pass
     prot_ch = find_channel(guild, "الحماية")
     if prot_ch:
         async for m in prot_ch.history(limit=20):
