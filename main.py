@@ -1022,6 +1022,61 @@ async def build_server(guild: discord.Guild):
             except discord.HTTPException:
                 pass
 
+
+    topics = {
+        "حياكم-الله": "🌴 حياكم الله في تاجر السبح — ابدأ من القوانين",
+        "القوانين": "📜 قوانين السيرفر — اقرأها قبل ما تسولف",
+        "الإعلانات": "📣 إعلانات رسمية من SUBAH STUDIO",
+        "الديوانية": "☕ سوالف أهل الواحة — حياك تفضّل",
+        "معرض-السبح": "📿 اعرض سبحتك وقيّم سبح غيرك",
+        "صور-ومقاطع": "📸 صور ومقاطع من اللعبة والمجتمع",
+        "أوامر-البوت": "🤖 اكتب مستواي أو P لتشوف بطاقة لفلّك",
+        "أخبار-اللعبة": "🔥 أخبار وتسريبات تاجر السبح أول بأول",
+        "الاقتراحات": "💡 اقترح فكرة وصوّت على أفكار غيرك",
+        "الدعم-والتذاكر": "🎫 اختر نوع التذكرة وبيفتح لك روم سري",
+    }
+    for frag, topic in topics.items():
+        ch = find_channel(guild, frag)
+        if ch and ch.topic != topic:
+            try:
+                await ch.edit(topic=topic)
+            except discord.HTTPException:
+                pass
+    welcome_ch = find_channel(guild, "حياكم-الله")
+    if welcome_ch:
+        async for m in welcome_ch.history(limit=20):
+            if m.author == guild.me:
+                try:
+                    await m.delete()
+                except discord.HTTPException:
+                    pass
+        e = embed("🌴 حياكم الله في تاجر السبح",
+                  "أهلاً بك في ديوانية **SUBAH STUDIO** 📿\n\n"
+                  "📜 اقرأ **القوانين** أول\n"
+                  "☕ سوّلف معنا في **الديوانية**\n"
+                  "🔥 تابع **أخبار-اللعبة** والتسريبات\n"
+                  "🎫 تحتاج شي؟ افتح تذكرة من **الدعم-والتذاكر**\n"
+                  "🤖 اكتب **مستواي** في أوامر-البوت لتشوف لفلّك", TEAL)
+        e.set_image(url="attachment://ticket-banner.jpg")
+        await welcome_ch.send(embed=e, file=ticket_banner_file())
+    help_ch = find_channel(guild, "أوامر-البوت")
+    if help_ch:
+        async for m in help_ch.history(limit=20):
+            if m.author == guild.me and m.embeds and "أوامر البوت" in (m.embeds[0].title or ""):
+                try:
+                    await m.delete()
+                except discord.HTTPException:
+                    pass
+        msg = await help_ch.send(embed=embed(
+            "🤖 أوامر البوت",
+            "📿 **مستواي** أو **P** — بطاقة لفلّك\n"
+            "🏆 **مستواي @عضو** — بطاقة عضو ثاني\n"
+            "⭐ تكسب XP من سوالفك في الديوانية\n"
+            "🎫 الدعم من روم **الدعم-والتذاكر**", TEAL))
+        try:
+            await msg.pin()
+        except discord.HTTPException:
+            pass
     rules_ch = find_channel(guild, "القوانين")
     if rules_ch and not [m async for m in rules_ch.history(limit=1)]:
         await rules_ch.send(embed=rules_embed())
