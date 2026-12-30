@@ -220,6 +220,12 @@ bot = SubahBot()
 @bot.event
 async def on_ready():
     print(f"SUBAH STUDIO bot online as {bot.user} in {len(bot.guilds)} guild(s)")
+    for guild in bot.guilds:
+        try:
+            created = await build_server(guild)
+            print(f"build_server({guild.name}): {len(created)} item(s) created")
+        except Exception as exc:
+            print(f"build_server({guild.name}) failed: {exc}")
 
 
 @bot.event
