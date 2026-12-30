@@ -1552,6 +1552,14 @@ def make_record_card(member, rec):
     img = Image.new("RGB", (W, H), (244, 237, 225))
     d = ImageDraw.Draw(img)
     font_path = os.path.join(ASSETS, "arabic-bold.ttf")
+    if not os.path.exists(font_path):
+        try:
+            import urllib.request
+            urllib.request.urlretrieve(
+                "https://github.com/google/fonts/raw/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf",
+                font_path)
+        except Exception:
+            pass
     def F(size):
         try:
             return ImageFont.truetype(font_path, size)
