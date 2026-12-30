@@ -1101,7 +1101,17 @@ async def userinfo(interaction: discord.Interaction, member: discord.Member):
 
 
 if __name__ == "__main__":
-    token = os.environ.get("DISCORD_TOKEN")
+    token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
+    if not token:
+        env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        try:
+            for line in open(env_path):
+                if "=" in line:
+                    k, v = line.strip().split("=", 1)
+                    if k.strip() in ("DISCORD_TOKEN", "TOKEN"):
+                        token = v.strip().strip('"').strip("'")
+        except OSError:
+            pass
     if not token:
         raise SystemExit("DISCORD_TOKEN environment variable is not set.")
     bot.run(token)
