@@ -54,6 +54,7 @@ STRUCTURE = [
         ("💬・المجلس-العام", "text", False, False),
         ("✨・عرض-السبح", "text", False, False),
         ("🎬・مقاطع-وصور", "text", False, False),
+        ("🤖・الأوامر", "text", False, False),
         ("🔊・مجلس-الواحة", "voice", False, False),
     ]),
     ("╭─ ⛏️ ━━ البرّ ━━ ⛏️ ─╮", [
@@ -272,6 +273,129 @@ class SubahBot(commands.Bot):
         await self.tree.sync()
 
 
+# ---------- XP / Rank (P) ----------
+import io, json, random
+XP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xp.json")
+_xp = {}
+_last_xp = {}
+
+def load_xp():
+    global _xp
+    try:
+        _xp = json.load(open(XP_FILE))
+    except Exception:
+        _xp = {}
+
+def save_xp():
+    try:
+        json.dump(_xp, open(XP_FILE, "w"))
+    except Exception:
+        pass
+
+def xp_needed(level):
+    return 100 + level * 50
+
+def level_of(total):
+    level, remaining = 0, total
+    while remaining >= xp_needed(level):
+        remaining -= xp_needed(level)
+        level += 1
+    return level, remaining, xp_needed(level)
+
+async def award_xp(message):
+    key = f"{message.guild.id}:{message.author.id}"
+    now = datetime.now(timezone.utc).timestamp()
+    if now - _last_xp.get(key, 0) < 60:
+        return
+    _last_xp[key] = now
+    entry = _xp.setdefault(key, {"xp": 0, "messages": 0})
+    before, _, _ = level_of(entry["xp"])
+    entry["xp"] += random.randint(15, 25)
+    entry["messages"] += 1
+    after, _, _ = level_of(entry["xp"])
+    save_xp()
+    if after > before:
+        await message.channel.send(
+            f"🎉 {message.author.mention} وصل **لفل {after}**! 📿 كمّل يا تاجر السبح")
+
+async def make_rank_card(member, guild):
+    from PIL import Image, ImageDraw, ImageFont
+    key = f"{guild.id}:{member.id}"
+    entry = _xp.get(key, {"xp": 0, "messages": 0})
+    total, msgs = entry["xp"], entry["messages"]
+    level, cur, need = level_of(total)
+    guild_entries = sorted(
+        ((int(k.split(":")[1]), v["xp"]) for k, v in _xp.items()
+         if k.startswith(f"{guild.id}:")),
+        key=lambda x: -x[1])
+    rank = next((i + 1 for i, (uid, _) in enumerate(guild_entries)
+                 if uid == member.id), len(guild_entries) + 1)
+    W, H = 1000, 320
+    img = Image.new("RGB", (W, H), (11, 59, 69))
+    d = ImageDraw.Draw(img, "RGBA")
+    # gradient-ish bands + beads decoration
+    for i in range(W):
+        t = i / W
+        d.line([(i, 0), (i, H)], fill=(int(11 + 10 * t), int(59 + 40 * t), int(69 + 45 * t)))
+    for i in range(14):
+        x = 40 + i * 70
+        col = (18, 165, 184) if i % 2 == 0 else (217, 160, 91)
+        d.ellipse([x, H - 34, x + 18, H - 16], fill=col + (200,))
+    def font(size, bold=False):
+        paths = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold
+                 else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+        for p in paths:
+            try:
+                return ImageFont.truetype(p, size)
+            except Exception:
+                pass
+        return ImageFont.load_default()
+    # avatar
+    try:
+        raw = await member.display_avatar.replace(size=256).read()
+        av = Image.open(io.BytesIO(raw)).convert("RGB").resize((190, 190))
+        mask = Image.new("L", (190, 190), 0)
+        ImageDraw.Draw(mask).ellipse([0, 0, 190, 190], fill=255)
+        d.ellipse([38, 48, 238, 248], outline=(18, 165, 184), width=6)
+        img.paste(av, (43, 53), mask)
+    except Exception:
+        d.ellipse([43, 53, 233, 243], fill=(18, 165, 184))
+    d.ellipse([196, 206, 252, 262], fill=(244, 237, 225))
+    d.text((224, 222), str(level), font=font(30, True), fill=(11, 59, 69), anchor="ma")
+    d.text((224, 252), "LEVEL", font=font(11, True), fill=(11, 59, 69), anchor="ma")
+    name = member.display_name
+    d.text((275, 52), name, font=font(44, True), fill=(244, 237, 225))
+    d.rounded_rectangle([275, 112, 560, 146], 17, fill=(255, 255, 255, 28))
+    d.text((292, 119), "SUBAH STUDIO  —  RANK CARD", font=font(17, True),
+           fill=(217, 160, 91))
+    for x, label, value in [(690, "LEVEL", str(level)), (845, "RANK", f"#{rank}")]:
+        d.rounded_rectangle([x, 48, x + 135, 140], 16, fill=(255, 255, 255, 24),
+                            outline=(18, 165, 184), width=2)
+        d.text((x + 67, 62), label, font=font(16, True), fill=(160, 220, 228), anchor="ma")
+        d.text((x + 67, 88), value, font=font(40, True), fill=(244, 237, 225), anchor="ma")
+    pct = int(cur / need * 100) if need else 0
+    d.text((275, 168), "PROGRESS TO NEXT LEVEL", font=font(16, True), fill=(160, 220, 228))
+    d.text((980, 164), f"{pct}%", font=font(24, True), fill=(244, 237, 225), anchor="ra")
+    d.rounded_rectangle([275, 196, 980, 226], 15, fill=(255, 255, 255, 30))
+    fill_w = int(705 * cur / need) if need else 0
+    if fill_w > 30:
+        d.rounded_rectangle([275, 196, 275 + fill_w, 226], 15, fill=(18, 165, 184))
+        d.ellipse([275 + fill_w - 12, 199, 275 + fill_w + 12, 223], fill=(217, 160, 91))
+    chips = [f"{cur} / {need} XP", f"TOTAL {total} XP", f"{msgs} MESSAGES",
+             f"{need - cur} XP TO LEVEL {level + 1}"]
+    x = 275
+    for chip in chips:
+        w = int(d.textlength(chip, font=font(15, True))) + 28
+        d.rounded_rectangle([x, 244, x + w, 278], 17, fill=(255, 255, 255, 24))
+        d.text((x + 14, 252), chip, font=font(15, True), fill=(244, 237, 225))
+        x += w + 12
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    buf.seek(0)
+    return discord.File(buf, filename="rank-card.png")
+
+
+load_xp()
 bot = SubahBot()
 
 
@@ -352,6 +476,12 @@ async def on_message(message: discord.Message):
             except discord.HTTPException:
                 pass
             dq.clear()
+    await award_xp(message)
+    if message.content.strip().lower() in ("p", "!p", "لفل", "rank"):
+        target = message.mentions[0] if message.mentions else message.author
+        card = await make_rank_card(target, message.guild)
+        await message.channel.send(file=card)
+        return
     await bot.process_commands(message)
 
 
@@ -502,7 +632,7 @@ async def build_server(guild: discord.Guild):
     # تنظيف الرومات الزايدة من الهيكل القديم
     obsolete = ["روابط-اللعبة", "الأسئلة-الشائعة", "اختر-رتبك", "يوميات-التطوير",
                 "أخبار-المختبرين", "بلاغات-الأخطاء", "الأحجار-النادرة",
-                "أوامر-البوتات", "رحلة البرّ", "المسابقات", "السحوبات",
+                "رحلة البرّ", "المسابقات", "السحوبات",
                 "التصويتات", "التقديمات", "🎫・التذاكر"]
     for ch in list(guild.channels):
         if any(o in ch.name for o in obsolete):
