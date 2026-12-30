@@ -784,7 +784,7 @@ async def on_message(message: discord.Message):
             await punish(message, "تكرار مزعج", kind="خفيفة")
             return
     await award_xp(message)
-    if await handle_extra_commands(message):
+    if await handle_beads(message, text) or await handle_extra_commands(message):
         return
     await smart_reply(message)
     _cmd = message.content.strip().lower()
@@ -1721,6 +1721,25 @@ async def on_message_edit(before, after):
                 f"قبل: {before.content[:200]}\nبعد: {after.content[:200]}", SAND))
         except discord.HTTPException:
             pass
+
+
+_beads = {}
+
+
+async def handle_beads(message, text):
+    key = f"{message.guild.id}:{message.author.id}"
+    if text in ("خرز", "خرزي", "beads"):
+        await message.channel.send(embed=embed(
+            "📿 خرزك", f"{message.author.mention} عندك **{_beads.get(key, 0)} خرزة**", SAND))
+        return True
+    if text.startswith("هدية خرز") and message.mentions:
+        target = message.mentions[0]
+        tkey = f"{message.guild.id}:{target.id}"
+        _beads[tkey] = _beads.get(tkey, 0) + 10
+        await message.channel.send(
+            f"🎁 {target.mention} وصلك 10 خرزات من {message.author.mention}")
+        return True
+    return False
 
 if __name__ == "__main__":
     token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
