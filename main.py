@@ -1277,10 +1277,10 @@ async def build_server(guild: discord.Guild):
                     await guild.create_custom_emoji(
                         name=emoji_name, image=z.read(name),
                         reason="SUBAH STUDIO emoji pack")
-                except discord.HTTPException:
-                    pass
-    except Exception:
-        pass
+                except discord.HTTPException as e:
+                    print("emoji upload failed", emoji_name, e)
+    except Exception as e:
+        print("emoji pack failed", e)
     prot_ch = find_channel(guild, "الحماية")
     if prot_ch:
         async for m in prot_ch.history(limit=20):
@@ -1530,7 +1530,7 @@ async def handle_extra_commands(message):
         _afk[message.author.id] = reason
         await message.channel.send(f"💤 {message.author.mention} صار AFK: {reason}")
         return True
-    if text.startswith("سجل") and "سجلات" in message.channel.name:
+    if text.startswith("سجل"):
         target = message.mentions[0] if message.mentions else message.author
         await message.channel.send("🖨️ جاري طباعة الورقة…")
         rec = _warnings.get(f"{message.guild.id}:{target.id}", {})
