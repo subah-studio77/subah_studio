@@ -332,17 +332,18 @@ async def make_rank_card(member, guild):
         key=lambda x: -x[1])
     rank = next((i + 1 for i, (uid, _) in enumerate(guild_entries)
                  if uid == member.id), len(guild_entries) + 1)
-    W, H = 1000, 320
-    img = Image.new("RGB", (W, H), (11, 59, 69))
+    W, H = 1200, 420
+    try:
+        bg = Image.open(os.path.join(ASSETS, "ticket-banner.jpg")).convert("RGB")
+        bg = bg.resize((W, int(W * bg.height / bg.width)))
+        top = max(0, (bg.height - H) // 2)
+        img = bg.crop((0, top, W, top + H))
+    except Exception:
+        img = Image.new("RGB", (W, H), (8, 44, 54))
+    overlay = Image.new("RGBA", (W, H), (4, 30, 38, 165))
+    img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
     d = ImageDraw.Draw(img, "RGBA")
-    # gradient-ish bands + beads decoration
-    for i in range(W):
-        t = i / W
-        d.line([(i, 0), (i, H)], fill=(int(11 + 10 * t), int(59 + 40 * t), int(69 + 45 * t)))
-    for i in range(14):
-        x = 40 + i * 70
-        col = (18, 165, 184) if i % 2 == 0 else (217, 160, 91)
-        d.ellipse([x, H - 34, x + 18, H - 16], fill=col + (200,))
+    d.rounded_rectangle([18, 18, W - 18, H - 18], 28, outline=(18, 165, 184, 160), width=3)
     def font(size, bold=False):
         paths = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold
                  else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
@@ -355,41 +356,47 @@ async def make_rank_card(member, guild):
     # avatar
     try:
         raw = await member.display_avatar.replace(size=256).read()
-        av = Image.open(io.BytesIO(raw)).convert("RGB").resize((190, 190))
-        mask = Image.new("L", (190, 190), 0)
-        ImageDraw.Draw(mask).ellipse([0, 0, 190, 190], fill=255)
-        d.ellipse([38, 48, 238, 248], outline=(18, 165, 184), width=6)
-        img.paste(av, (43, 53), mask)
+        av = Image.open(io.BytesIO(raw)).convert("RGB").resize((230, 230))
+        mask = Image.new("L", (230, 230), 0)
+        ImageDraw.Draw(mask).ellipse([0, 0, 230, 230], fill=255)
+        import math
+        for i in range(33):
+            ang = 2 * math.pi * i / 33
+            bx, by = 175 + 132 * math.cos(ang), 190 + 132 * math.sin(ang)
+            col = (18, 165, 184) if i % 2 == 0 else (217, 160, 91)
+            d.ellipse([bx - 9, by - 9, bx + 9, by + 9], fill=col)
+        d.ellipse([55, 70, 295, 310], outline=(244, 237, 225), width=4)
+        img.paste(av, (60, 75), mask)
     except Exception:
-        d.ellipse([43, 53, 233, 243], fill=(18, 165, 184))
-    d.ellipse([196, 206, 252, 262], fill=(244, 237, 225))
-    d.text((224, 222), str(level), font=font(30, True), fill=(11, 59, 69), anchor="ma")
-    d.text((224, 252), "LEVEL", font=font(11, True), fill=(11, 59, 69), anchor="ma")
+        d.ellipse([60, 75, 290, 305], fill=(18, 165, 184))
+    d.ellipse([238, 262, 318, 342], fill=(217, 160, 91))
+    d.text((278, 282), str(level), font=font(38, True), fill=(20, 40, 48), anchor="ma")
+    d.text((278, 326), "LEVEL", font=font(13, True), fill=(20, 40, 48), anchor="ma")
     name = member.display_name
-    d.text((275, 52), name, font=font(44, True), fill=(244, 237, 225))
-    d.rounded_rectangle([275, 112, 560, 146], 17, fill=(255, 255, 255, 28))
-    d.text((292, 119), "SUBAH STUDIO  —  RANK CARD", font=font(17, True),
+    d.text((355, 58), name, font=font(56, True), fill=(244, 237, 225))
+    d.rounded_rectangle([355, 130, 720, 172], 21, fill=(18, 165, 184, 70))
+    d.text((378, 140), "SUBAH STUDIO  —  RANK CARD", font=font(20, True),
            fill=(217, 160, 91))
-    for x, label, value in [(690, "LEVEL", str(level)), (845, "RANK", f"#{rank}")]:
-        d.rounded_rectangle([x, 48, x + 135, 140], 16, fill=(255, 255, 255, 24),
+    for x, label, value in [(820, "LEVEL", str(level)), (995, "RANK", f"#{rank}")]:
+        d.rounded_rectangle([x, 52, x + 155, 168], 20, fill=(4, 30, 38, 150),
                             outline=(18, 165, 184), width=2)
-        d.text((x + 67, 62), label, font=font(16, True), fill=(160, 220, 228), anchor="ma")
-        d.text((x + 67, 88), value, font=font(40, True), fill=(244, 237, 225), anchor="ma")
+        d.text((x + 77, 70), label, font=font(18, True), fill=(160, 220, 228), anchor="ma")
+        d.text((x + 77, 100), value, font=font(52, True), fill=(244, 237, 225), anchor="ma")
     pct = int(cur / need * 100) if need else 0
-    d.text((275, 168), "PROGRESS TO NEXT LEVEL", font=font(16, True), fill=(160, 220, 228))
-    d.text((980, 164), f"{pct}%", font=font(24, True), fill=(244, 237, 225), anchor="ra")
-    d.rounded_rectangle([275, 196, 980, 226], 15, fill=(255, 255, 255, 30))
-    fill_w = int(705 * cur / need) if need else 0
+    d.text((355, 205), "PROGRESS TO NEXT LEVEL", font=font(19, True), fill=(160, 220, 228))
+    d.text((1150, 198), f"{pct}%", font=font(30, True), fill=(244, 237, 225), anchor="ra")
+    d.rounded_rectangle([355, 238, 1150, 274], 18, fill=(255, 255, 255, 35))
+    fill_w = int(795 * cur / need) if need else 0
     if fill_w > 30:
-        d.rounded_rectangle([275, 196, 275 + fill_w, 226], 15, fill=(18, 165, 184))
-        d.ellipse([275 + fill_w - 12, 199, 275 + fill_w + 12, 223], fill=(217, 160, 91))
+        d.rounded_rectangle([355, 238, 355 + fill_w, 274], 18, fill=(18, 165, 184))
+        d.ellipse([355 + fill_w - 15, 241, 355 + fill_w + 15, 271], fill=(217, 160, 91))
     chips = [f"{cur} / {need} XP", f"TOTAL {total} XP", f"{msgs} MESSAGES",
              f"{need - cur} XP TO LEVEL {level + 1}"]
-    x = 275
+    x = 355
     for chip in chips:
-        w = int(d.textlength(chip, font=font(15, True))) + 28
-        d.rounded_rectangle([x, 244, x + w, 278], 17, fill=(255, 255, 255, 24))
-        d.text((x + 14, 252), chip, font=font(15, True), fill=(244, 237, 225))
+        w = int(d.textlength(chip, font=font(17, True))) + 28
+        d.rounded_rectangle([x, 300, x + w, 344], 22, fill=(4, 30, 38, 150))
+        d.text((x + 14, 311), chip, font=font(17, True), fill=(244, 237, 225))
         x += w + 12
     buf = io.BytesIO()
     img.save(buf, "PNG")
@@ -785,23 +792,12 @@ class ProtectionView(discord.ui.View):
 
 
 def protection_embed():
-    e = embed("🛡️ لوحة الحماية — الإدارة العليا",
-              "روم خاص بالإدارة العليا والإداريين بس 🔒\n\n"
-              "🤖 **حالة البوت** — سرعة وأعداد السيرفر\n"
-              "🔒 **قفل المجلس العام** — وقت الطوارئ والسبام\n"
-              "🔓 **فتح المجلس العام** — رجوع الوضع الطبيعي\n"
-              "🧹 **تنظيف** — حذف آخر 50 رسالة من المجلس\n"
-              "🚨 **قفل/فتح كل الرومات** — طوارئ شاملة مع منشن عام\n"
-              "🛡️ **وضع الغارة** — تبطيء المجلس 30 ثانية\n"
-              "📣 **إعلان طوارئ** — تنبيه @everyone في الإعلانات\n"
-              "🧽 **مسح المخالفات** و📊 **أعلى المخالفين**\n\n"
-              "الحماية التلقائية شغالة دايماً: حذف دعوات السيرفرات، "
-              "كتم السبام، وسجل إشراف كامل.",
-              TEAL_DARK)
-    e.set_image(url="attachment://ticket-banner.jpg")
-    return e
-
-
+    return embed(
+        "🛡️ لوحة الحماية — الإدارة العليا",
+        "🔒 روم خاص بالإدارة العليا والإداريين بس.\n\n"
+        "اختر الإجراء من الأزرار تحت 👇\n"
+        "الحماية التلقائية شغالة دايماً: فلتر سب، حذف دعوات، كتم سبام، تنبيه غارات، وسجل إشراف كامل.",
+        TEAL)
 def is_staff(interaction: discord.Interaction) -> bool:
     return interaction.user.guild_permissions.manage_guild or \
         interaction.user.id == interaction.guild.owner_id
