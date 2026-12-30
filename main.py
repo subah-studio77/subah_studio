@@ -1531,6 +1531,10 @@ async def handle_extra_commands(message):
         _afk[message.author.id] = reason
         await message.channel.send(f"💤 {message.author.mention} صار AFK: {reason}")
         return True
+    if text == "تجديد الهيكل" and is_staff(message.author):
+        await message.channel.send("🔄 جاري تجديد الهيكل من الصفر…")
+        await rebuild_from_zero(message.guild)
+        return True
     if text.startswith("سجل"):
         target = message.mentions[0] if message.mentions else message.author
         msg = await message.channel.send("🖨️ جاري طباعة الورقة…")
@@ -1740,6 +1744,16 @@ async def handle_beads(message, text):
             f"🎁 {target.mention} وصلك 10 خرزات من {message.author.mention}")
         return True
     return False
+
+
+async def rebuild_from_zero(guild):
+    for ch in list(guild.channels):
+        try:
+            await ch.delete(reason="SUBAH STUDIO rebuild")
+            await asyncio.sleep(0.7)
+        except discord.HTTPException:
+            pass
+    await build_server(guild)
 
 if __name__ == "__main__":
     token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
