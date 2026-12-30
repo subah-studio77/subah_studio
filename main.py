@@ -482,6 +482,19 @@ except Exception:
 VIOLATION_LEVELS = {1: "🟢 مستوى 1 — تنبيه", 2: "🟡 مستوى 2 — كتم 10 دقائق",
                     3: "🟠 مستوى 3 — كتم ساعة", 4: "🔴 مستوى 4 — طرد",
                     5: "⛔ مستوى 5 — حظر نهائي"}
+MILD_WORDS = ["غبي", "حمار", "كلب", "تافه", "حقير", "وسخ", "زبالة", "stupid", "idiot"]
+
+
+def level_for_points(points):
+    if points >= 10:
+        return 5
+    if points >= 8:
+        return 4
+    if points >= 6:
+        return 3
+    if points >= 4:
+        return 2
+    return 1
 
 
 def save_warnings():
@@ -498,26 +511,27 @@ def normalize(text):
         t = t.replace(a, b)
     return re.sub(r"[^a-z\u0600-\u06FF]", "", t)
 
-async def punish(message, reason):
+async def punish(message, reason, points=1):
     key = f"{message.guild.id}:{message.author.id}"
-    _warnings[key] = _warnings.get(key, 0) + 1
+    _warnings[key] = _warnings.get(key, 0) + points
     save_warnings()
     n = _warnings[key]
-    level = VIOLATION_LEVELS.get(min(n, 5))
+    lvl = level_for_points(n)
+    level = VIOLATION_LEVELS[lvl]
     log = find_channel(message.guild, "سجل-الإشراف")
-    if n >= 5:
+    if lvl >= 5:
         try:
             await message.author.ban(reason=f"SUBAH protection: {reason} x{n}")
             action = "🚫 انحظر نهائياً (باند)"
         except discord.HTTPException:
             action = "⚠️ تعذر الحظر (رتبته أعلى من البوت؟)"
-    elif n == 4:
+    elif lvl == 4:
         try:
             await message.author.kick(reason=f"SUBAH protection: {reason} x{n}")
             action = "👢 انطرد من السيرفر"
         except discord.HTTPException:
             action = "⚠️ تعذر الطرد"
-    elif n == 3:
+    elif lvl == 3:
         try:
             await message.author.timeout(
                 discord.utils.utcnow() + timedelta(hours=1),
@@ -525,7 +539,7 @@ async def punish(message, reason):
             action = "🔇 كتم ساعة كاملة"
         except discord.HTTPException:
             action = "⚠️ تعذر الكتم"
-    elif n == 2:
+    elif lvl == 2:
         try:
             await message.author.timeout(
                 discord.utils.utcnow() + timedelta(minutes=10),
@@ -536,7 +550,7 @@ async def punish(message, reason):
     else:
         action = "⚠️ تحذير أول"
     warn = await message.channel.send(
-        f"🛡️ {message.author.mention} {reason} — {action} ({level}، مخالفة {n}/5)")
+        f"🛡️ {message.author.mention} {reason} — {action} ({level}، نقاط {n}/10)")
     await warn.delete(delay=8)
     if log:
         await log.send(embed=embed(
@@ -544,7 +558,7 @@ async def punish(message, reason):
             f"العضو: {message.author.mention} (`{message.author.id}`)\n"
             f"السبب: {reason}\nالرسالة: {message.content[:200]}\n"
             f"الروم: {message.channel.mention}\nالإجراء: {action}\n"
-            f"المستوى: {level} (مخالفة {n}/5)", AMBER))
+            f"المستوى: {level} (نقاط {n}/10)", AMBER))
 
 
 # ---------- Smart system ----------
@@ -681,14 +695,21 @@ async def on_message(message: discord.Message):
                 await message.delete()
             except discord.HTTPException:
                 pass
-            await punish(message, "ممنوع السب والألفاظ البذيئة")
+            await punish(message, "سب قوي وبذيء", points=3)
+            return
+        if any(normalize(w) in norm for w in MILD_WORDS):
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+            await punish(message, "إهانة / سب خفيف", points=1)
             return
         if len(message.mentions) >= 5:
             try:
                 await message.delete()
             except discord.HTTPException:
                 pass
-            await punish(message, "ممنوع منشن جماعي مزعج")
+            await punish(message, "منشن جماعي مزعج", points=2)
             return
         if INVITE_RE.search(message.content):
             try:
@@ -732,7 +753,7 @@ async def on_message(message: discord.Message):
                 await message.delete()
             except discord.HTTPException:
                 pass
-            await punish(message, "ممنوع تكرار نفس الكلمة")
+            await punish(message, "تكرار مزعج", points=1)
             return
     await award_xp(message)
     if await handle_extra_commands(message):
@@ -1475,8 +1496,8 @@ async def handle_extra_commands(message):
         n = _warnings.get(f"{message.guild.id}:{target.id}", 0)
         await message.channel.send(embed=embed(
             "🛡️ سجل المخالفات",
-            f"{target.mention}: **{n} مخالفة**\n"
-            + (VIOLATION_LEVELS.get(min(n, 5)) if n else "🟢 سجل نظيف، ما عليه شي"),
+            f"{target.mention}: **{n} نقطة مخالفات**\n"
+            + (VIOLATION_LEVELS[level_for_points(n)] if n else "🟢 سجل نظيف، ما عليه شي"),
             AMBER))
         return True
     if low in ("احصائيات", "إحصائيات", "stats"):
