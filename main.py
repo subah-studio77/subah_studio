@@ -1448,23 +1448,6 @@ async def userinfo(interaction: discord.Interaction, member: discord.Member):
         f"انضم للسيرفر: {member.joined_at:%Y-%m-%d}\nالرتب: {roles}"))
 
 
-if __name__ == "__main__":
-    token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
-    if not token:
-        env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-        try:
-            for line in open(env_path):
-                if "=" in line:
-                    k, v = line.strip().split("=", 1)
-                    if k.strip() in ("DISCORD_TOKEN", "TOKEN"):
-                        token = v.strip().strip('"').strip("'")
-        except OSError:
-            pass
-    if not token:
-        raise SystemExit("DISCORD_TOKEN environment variable is not set.")
-    bot.run(token)
-
-
 @bot.event
 async def on_guild_channel_delete(channel):
     log = find_channel(channel.guild, "سجل-الإشراف")
@@ -1623,3 +1606,21 @@ def make_record_card(member, rec):
     img.save(buf, format="PNG")
     buf.seek(0)
     return buf
+
+
+
+if __name__ == "__main__":
+    token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
+    if not token:
+        env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        try:
+            for line in open(env_path):
+                if "=" in line:
+                    k, v = line.strip().split("=", 1)
+                    if k.strip() in ("DISCORD_TOKEN", "TOKEN"):
+                        token = v.strip().strip('"').strip("'")
+        except OSError:
+            pass
+    if not token:
+        raise SystemExit("DISCORD_TOKEN environment variable is not set.")
+    bot.run(token)
