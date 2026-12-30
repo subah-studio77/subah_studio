@@ -204,7 +204,7 @@ class TicketSelect(discord.ui.Select):
     def __init__(self):
         options = [discord.SelectOption(label=label, emoji=emoji, description=desc)
                    for label, emoji, desc in TICKET_TYPES]
-        super().__init__(placeholder="🌴 اختر نوع التذكرة…",
+        super().__init__(placeholder="اختر قسم التذكرة المناسب…",
                          options=options, custom_id="ticket:select")
 
     async def callback(self, interaction: discord.Interaction):
@@ -231,16 +231,23 @@ class PriorityView(discord.ui.View):
 
 
 class TicketView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, guild=None):
         super().__init__(timeout=None)
+        self.add_item(TicketSelect())
+        if guild:
+            rules = find_channel(guild, "القوانين")
+            if rules:
+                self.add_item(discord.ui.Button(
+                    label="القوانين", emoji="📜",
+                    style=discord.ButtonStyle.link, url=rules.jump_url, row=1))
 
-    @discord.ui.button(label="اضغط هنا لفتح تذكرة", emoji="🎫",
-                       style=discord.ButtonStyle.primary, custom_id="ticket:open")
-    async def open_btn(self, interaction: discord.Interaction, button):
-        view = discord.ui.View(timeout=120)
-        view.add_item(TicketSelect())
+    @discord.ui.button(label="أوقات العمل", emoji="⏰",
+                       style=discord.ButtonStyle.secondary,
+                       custom_id="ticket:hours_btn", row=1)
+    async def hours(self, interaction: discord.Interaction, button):
         await interaction.response.send_message(
-            "🌴 اختر نوع تذكرتك:", view=view, ephemeral=True)
+            "⏰ الإدارة ترد عادة خلال ساعات، والتذاكر العاجلة لها أولوية.",
+            ephemeral=True)
 
 
 class CloseTicketView(discord.ui.View):
@@ -1190,7 +1197,7 @@ async def build_server(guild: discord.Guild):
                     await m.delete()
                 except discord.HTTPException:
                     pass
-        await ticket_ch.send(embed=ticket_embed(), view=TicketView(), file=ticket_banner_file())
+        await ticket_ch.send(embed=ticket_embed(), view=TicketView(guild), file=ticket_banner_file())
     leaks_ch = find_channel(guild, "أخبار-اللعبة")
     if leaks_ch and not [m async for m in leaks_ch.history(limit=5)
                          if m.author == guild.me]:
@@ -1320,10 +1327,7 @@ def rules_embed():
 
 
 def ticket_embed():
-    e = embed("",
-              "# لفتح تذكرة اضغط\n# على الزر اللي تحت 🎫\n"
-              "بيفتح لك روم سري بينك وبين الإدارة 🔒\n"
-              "لا ترسل كلمة مرورك أبداً.",
+    e = embed("", "🎫 اختر قسم التذكرة المناسب من القائمة تحت.",
               SAND)
     e.set_image(url="attachment://ticket-banner.jpg")
     return e
@@ -1351,7 +1355,7 @@ async def ticket_panel(interaction: discord.Interaction):
         await interaction.response.send_message("للإدارة فقط.", ephemeral=True)
         return
     ch = find_channel(interaction.guild, "الدعم-والتذاكر") or interaction.channel
-    await ch.send(embed=ticket_embed(), view=TicketView(), file=ticket_banner_file())
+    await ch.send(embed=ticket_embed(), view=TicketView(guild), file=ticket_banner_file())
     await interaction.response.send_message(f"✅ نُشرت لوحة التذاكر في {ch.mention}", ephemeral=True)
 
 
