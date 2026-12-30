@@ -969,6 +969,7 @@ async def build_server(guild: discord.Guild):
         "🔥・التسريبات": "🔥・أخبار-اللعبة",
         "🎫・افتح-تذكرة": "🎫・الدعم-والتذاكر",
         "👑・مجلس-الإدارة": "👑・غرفة-الإدارة",
+        "🔊・مجلس-الواحة": "🔊・ديوانية-صوتية",
     }
     for ch in guild.channels:
         if ch.name in rename_map:
@@ -1058,6 +1059,41 @@ async def build_server(guild: discord.Guild):
                     guild.me: discord.PermissionOverwrite(view_channel=True)})
             except discord.HTTPException:
                 pass
+
+    # dedupe + order: remove duplicate structure channels, set positions
+    wanted = [ch_name for _, chans in STRUCTURE for ch_name, *_ in chans]
+    for name in wanted:
+        dupes = [c for c in guild.channels if c.name == name]
+        for extra in dupes[1:]:
+            try:
+                await extra.delete(reason="duplicate cleanup")
+            except discord.HTTPException:
+                pass
+    pos = 0
+    for cat_name, chans in STRUCTURE:
+        cat = discord.utils.get(guild.categories, name=cat_name)
+        if cat:
+            try:
+                await cat.edit(position=pos)
+            except discord.HTTPException:
+                pass
+            pos += 1
+            for ch_name, *_ in chans:
+                ch = discord.utils.get(guild.channels, name=ch_name)
+                if ch:
+                    try:
+                        await ch.edit(category=cat, position=pos)
+                    except discord.HTTPException:
+                        pass
+                    pos += 1
+    for cat_name in TICKET_CATEGORIES.values():
+        cat = discord.utils.get(guild.categories, name=cat_name)
+        if cat:
+            try:
+                await cat.edit(position=pos)
+            except discord.HTTPException:
+                pass
+            pos += 1
     prot_ch = find_channel(guild, "الحماية")
     if prot_ch:
         async for m in prot_ch.history(limit=20):
