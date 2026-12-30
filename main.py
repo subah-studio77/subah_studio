@@ -1692,6 +1692,36 @@ async def make_welcome_card(member):
 
 
 
+
+@bot.event
+async def on_message_delete(message):
+    if message.author.bot or not message.guild:
+        return
+    log = find_channel(message.guild, "سجل-الإشراف")
+    if log:
+        try:
+            await log.send(embed=embed(
+                "🗑️ رسالة محذوفة",
+                f"{message.author.mention} في {message.channel.mention}\n"
+                f"{message.content[:300] or '(بدون نص)'}", 0xE74C3C))
+        except discord.HTTPException:
+            pass
+
+
+@bot.event
+async def on_message_edit(before, after):
+    if before.author.bot or not before.guild or before.content == after.content:
+        return
+    log = find_channel(before.guild, "سجل-الإشراف")
+    if log:
+        try:
+            await log.send(embed=embed(
+                "✏️ رسالة معدّلة",
+                f"{before.author.mention} في {before.channel.mention}\n"
+                f"قبل: {before.content[:200]}\nبعد: {after.content[:200]}", SAND))
+        except discord.HTTPException:
+            pass
+
 if __name__ == "__main__":
     token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
     if not token:
