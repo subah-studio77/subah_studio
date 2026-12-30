@@ -1646,6 +1646,52 @@ def make_record_card(member, rec):
 
 
 
+async def make_welcome_card(member):
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    path = os.path.join(ASSETS, "welcome-template.jpg")
+    if not os.path.exists(path):
+        import urllib.request
+        urllib.request.urlretrieve(
+            "https://muse.ai/files/1583791678146156/1655785562522709/0zfrvp2mjlskeezcgwhukzcf/welcome-template.jpg",
+            path)
+    img = Image.open(path).convert("RGB")
+    W, H = img.size
+    # circular avatar in the round frame (left side)
+    cx, cy, r = int(W * 0.315), int(H * 0.50), int(H * 0.27)
+    try:
+        data = await member.display_avatar.with_size(512).read()
+        av = Image.open(io.BytesIO(data)).convert("RGB")
+        av = ImageOps.fit(av, (r * 2, r * 2))
+        mask = Image.new("L", (r * 2, r * 2), 0)
+        ImageDraw.Draw(mask).ellipse([0, 0, r * 2, r * 2], fill=255)
+        img.paste(av, (cx - r, cy - r), mask)
+    except Exception:
+        pass
+    # username in the plate under أهلاً بك
+    d = ImageDraw.Draw(img)
+    font_path = os.path.join(ASSETS, "arabic-bold.ttf")
+    if not os.path.exists(font_path):
+        try:
+            import urllib.request
+            urllib.request.urlretrieve(
+                "https://github.com/google/fonts/raw/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf",
+                font_path)
+        except Exception:
+            pass
+    try:
+        font = ImageFont.truetype(font_path, int(H * 0.055))
+    except Exception:
+        font = ImageFont.load_default()
+    d.text((int(W * 0.715), int(H * 0.775)), member.display_name,
+           font=font, fill=(90, 55, 20), anchor="mm",
+           direction="rtl", language="ar")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return buf
+
+
+
 if __name__ == "__main__":
     token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
     if not token:
