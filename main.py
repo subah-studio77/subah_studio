@@ -50,12 +50,12 @@ STRUCTURE = [
         ("📜・القوانين", "text", True, False),
         ("📣・الإعلانات", "text", True, False),
     ]),
-    ("╭─ ☕ ━━ الديوانية ━━ ☕ ─╮", [
-        ("💬・الديوانية", "text", False, False),
+    ("╭─ 💬 ━━ العام ━━ 💬 ─╮", [
+        ("💬・شات-عام", "text", False, False),
         ("📿・معرض-السبح", "text", False, False),
         ("📸・صور-ومقاطع", "text", False, False),
         ("🤖・أوامر-البوت", "text", False, False),
-        ("🔊・ديوانية-صوتية", "voice", False, False),
+        ("🔊・صوتي-عام", "voice", False, False),
     ]),
     ("╭─ 🎮 ━━ اللعبة ━━ 🎮 ─╮", [
         ("🔥・أخبار-اللعبة", "text", True, False),
@@ -544,7 +544,7 @@ SMART_FAQ = [
 _smart_cooldown = {}
 
 async def smart_reply(message):
-    if "الديوانية" not in message.channel.name:
+    if "شات-عام" not in message.channel.name:
         return
     now = datetime.now(timezone.utc).timestamp()
     if now - _smart_cooldown.get(message.channel.id, 0) < 30:
@@ -566,7 +566,7 @@ TIPS = [
 @tasks.loop(hours=24)
 async def daily_tip():
     for guild in bot.guilds:
-        ch = find_channel(guild, "الديوانية")
+        ch = find_channel(guild, "شات-عام")
         if ch:
             await ch.send(random.choice(TIPS))
 
@@ -599,7 +599,7 @@ async def on_member_join(member: discord.Member):
         _joins.pop(0)
     if len(_joins) >= 8:
         # auto raid mode: slowmode + lock general, alert staff
-        general = find_channel(member.guild, "الديوانية")
+        general = find_channel(member.guild, "شات-عام")
         if general:
             try:
                 await general.edit(slowmode_delay=30)
@@ -607,7 +607,7 @@ async def on_member_join(member: discord.Member):
                     member.guild.default_role, send_messages=False)
                 await general.send(
                     "@everyone 🛡️ فُعّلت حماية الغارات تلقائياً، "
-                    "الديوانية مقفلة مؤقتاً.")
+                    "شات-عام مقفل مؤقتاً.")
             except discord.HTTPException:
                 pass
         log = find_channel(member.guild, "سجل-الإشراف")
@@ -615,7 +615,7 @@ async def on_member_join(member: discord.Member):
             await log.send(embed=embed(
                 "🚨 غارة محتملة — فُعّلت الحماية",
                 f"دخل {len(_joins)} أعضاء خلال دقيقة! آخرهم {member.mention}.\n"
-                "قُفلت الديوانية وتبطيء 30 ثانية تلقائياً. "
+                "قُفل شات-عام وتبطيء 30 ثانية تلقائياً. "
                 "افتحوها من لوحة الحماية بعد ما تهدأ.",
                 0xD95763))
     age_days = (datetime.now(timezone.utc) - member.created_at).days
@@ -699,7 +699,25 @@ async def on_message(message: discord.Message):
             except discord.HTTPException:
                 pass
             dq.clear()
+    if message.author.id in _afk and not message.content.lower().startswith("afk"):
+        del _afk[message.author.id]
+        await message.channel.send(f"👋 حياك {message.author.mention}، رجعت من AFK.")
+    for m in message.mentions:
+        if m.id in _afk:
+            await message.channel.send(f"💤 {m.display_name} AFK: {_afk[m.id]}")
+    # anti-repeat + anti-caps for non-staff
+    if not staff:
+        words = message.content.split()
+        if len(words) >= 4 and len(set(words)) == 1:
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+            await punish(message, "ممنوع تكرار نفس الكلمة")
+            return
     await award_xp(message)
+    if await handle_extra_commands(message):
+        return
     await smart_reply(message)
     _cmd = message.content.strip().lower()
     _cmd_word = _cmd.split()[0].strip("!/.") if _cmd.split() else ""
@@ -745,28 +763,28 @@ class ProtectionView(discord.ui.View):
             f"الأعضاء: **{g.member_count}**\nالرومات: **{len(g.channels)}**\n"
             f"الرتب: **{len(g.roles)}**"), ephemeral=True)
 
-    @discord.ui.button(label="قفل الديوانية", emoji="🔒",
+    @discord.ui.button(label="قفل شات-عام", emoji="🔒",
                        style=discord.ButtonStyle.danger, custom_id="prot:lock")
     async def lock(self, interaction, button):
         if not await self._guard(interaction):
             return
-        ch = find_channel(interaction.guild, "الديوانية")
+        ch = find_channel(interaction.guild, "شات-عام")
         if ch:
             await ch.set_permissions(interaction.guild.default_role,
                                      send_messages=False)
-            await ch.send("@everyone 🔒 قُفلت الديوانية مؤقتاً بقرار الإدارة العليا.")
+            await ch.send("@everyone 🔒 قُفل شات-عام مؤقتاً بقرار الإدارة العليا.")
         await interaction.response.send_message("🔒 قُفل المجلس العام.", ephemeral=True)
 
-    @discord.ui.button(label="فتح الديوانية", emoji="🔓",
+    @discord.ui.button(label="فتح شات-عام", emoji="🔓",
                        style=discord.ButtonStyle.success, custom_id="prot:unlock")
     async def unlock(self, interaction, button):
         if not await self._guard(interaction):
             return
-        ch = find_channel(interaction.guild, "الديوانية")
+        ch = find_channel(interaction.guild, "شات-عام")
         if ch:
             await ch.set_permissions(interaction.guild.default_role,
                                      send_messages=True)
-            await ch.send("@everyone 🔓 فُتحت الديوانية، حياكم الله 🌴")
+            await ch.send("@everyone 🔓 فُتح شات-عام، حياكم الله 🌴")
         await interaction.response.send_message("🔓 فُتح المجلس العام.", ephemeral=True)
 
     @discord.ui.button(label="تنظيف آخر 50 رسالة", emoji="🧹",
@@ -774,7 +792,7 @@ class ProtectionView(discord.ui.View):
     async def clean(self, interaction, button):
         if not await self._guard(interaction):
             return
-        ch = find_channel(interaction.guild, "الديوانية")
+        ch = find_channel(interaction.guild, "شات-عام")
         deleted = await ch.purge(limit=50) if ch else []
         await interaction.response.send_message(
             f"🧹 حُذفت {len(deleted)} رسالة من المجلس العام.", ephemeral=True)
@@ -794,7 +812,7 @@ class ProtectionView(discord.ui.View):
                 n += 1
             except discord.HTTPException:
                 pass
-        general = find_channel(interaction.guild, "الديوانية")
+        general = find_channel(interaction.guild, "شات-عام")
         if general:
             await general.send("@everyone 🚨 قُفلت كل الرومات مؤقتاً بقرار الإدارة العليا.")
         await interaction.response.send_message(f"🚨 قُفلت {n} روم.", ephemeral=True)
@@ -815,7 +833,7 @@ class ProtectionView(discord.ui.View):
                 n += 1
             except discord.HTTPException:
                 pass
-        general = find_channel(interaction.guild, "الديوانية")
+        general = find_channel(interaction.guild, "شات-عام")
         if general:
             await general.send("@everyone ✅ فُتحت الرومات، حياكم 🌴")
         await interaction.response.send_message(f"✅ فُتحت {n} روم.", ephemeral=True)
@@ -825,7 +843,7 @@ class ProtectionView(discord.ui.View):
     async def raid(self, interaction, button):
         if not await self._guard(interaction):
             return
-        ch = find_channel(interaction.guild, "الديوانية")
+        ch = find_channel(interaction.guild, "شات-عام")
         if ch:
             await ch.edit(slowmode_delay=30)
             await ch.send("@everyone 🛡️ فُعّل وضع الغارة: رسالة كل 30 ثانية.")
@@ -836,7 +854,7 @@ class ProtectionView(discord.ui.View):
     async def unraid(self, interaction, button):
         if not await self._guard(interaction):
             return
-        ch = find_channel(interaction.guild, "الديوانية")
+        ch = find_channel(interaction.guild, "شات-عام")
         if ch:
             await ch.edit(slowmode_delay=0)
             await ch.send("@everyone 🌴 أُلغي وضع الغارة، رجعنا طبيعي.")
@@ -873,17 +891,17 @@ class ProtectionView(discord.ui.View):
             embed=embed("📊 أعلى المخالفين", body, AMBER), ephemeral=True)
 
 
-    @discord.ui.button(label="تبطيء الديوانية", emoji="🐌",
+    @discord.ui.button(label="تبطيء شات-عام", emoji="🐌",
                        style=discord.ButtonStyle.secondary, custom_id="prot:slow", row=4)
     async def slow(self, interaction, button):
         if not await self._guard(interaction):
             return
-        ch = find_channel(interaction.guild, "الديوانية")
+        ch = find_channel(interaction.guild, "شات-عام")
         if ch:
             new = 0 if ch.slowmode_delay else 10
             await ch.edit(slowmode_delay=new)
             await interaction.response.send_message(
-                f"🐌 تبطيء الديوانية: {'10 ثوانٍ' if new else 'ملغي'}", ephemeral=True)
+                f"🐌 تبطيء شات-عام: {'10 ثوانٍ' if new else 'ملغي'}", ephemeral=True)
 
     @discord.ui.button(label="فحص السيرفر", emoji="🔍",
                        style=discord.ButtonStyle.secondary, custom_id="prot:check", row=4)
@@ -983,14 +1001,16 @@ async def build_server(guild: discord.Guild):
             created.append(f"قناة {ch_name}")
 
     rename_map = {
-        "👋・الترحيب": "👋・حياكم-الله", "💬・المجلس-العام": "💬・الديوانية",
+        "👋・الترحيب": "👋・حياكم-الله", "💬・المجلس-العام": "💬・شات-عام",
+        "💬・الديوانية": "💬・شات-عام",
+        "🔊・ديوانية-صوتية": "🔊・صوتي-عام",
         "✨・عرض-السبح": "📿・معرض-السبح", "🎬・مقاطع-وصور": "📸・صور-ومقاطع",
         "🤖・الأوامر": "🤖・أوامر-البوت",
         "🔥・التسريبات-والأخبار": "🔥・أخبار-اللعبة",
         "🔥・التسريبات": "🔥・أخبار-اللعبة",
         "🎫・افتح-تذكرة": "🎫・الدعم-والتذاكر",
         "👑・مجلس-الإدارة": "👑・غرفة-الإدارة",
-        "🔊・مجلس-الواحة": "🔊・ديوانية-صوتية",
+        "🔊・مجلس-الواحة": "🔊・صوتي-عام",
     }
     for ch in guild.channels:
         if ch.name in rename_map:
@@ -1000,7 +1020,7 @@ async def build_server(guild: discord.Guild):
                 pass
     cat_rename = {
         "╭─ 🌴 ━━ الواحة ━━ 🌴 ─╮": "╭─ 🌴 ━━ الاستقبال ━━ 🌴 ─╮",
-        "╭─ 📿 ━━ المجلس ━━ 📿 ─╮": "╭─ ☕ ━━ الديوانية ━━ ☕ ─╮",
+        "╭─ 📿 ━━ المجلس ━━ 📿 ─╮": "╭─ 💬 ━━ العام ━━ 💬 ─╮",
         "╭─ ⛏️ ━━ البرّ ━━ ⛏️ ─╮": "╭─ 🎮 ━━ اللعبة ━━ 🎮 ─╮",
     }
     for cat in guild.categories:
@@ -1048,7 +1068,7 @@ async def build_server(guild: discord.Guild):
         "حياكم-الله": "🌴 حياكم الله في تاجر السبح — ابدأ من القوانين",
         "القوانين": "📜 قوانين السيرفر — اقرأها قبل ما تسولف",
         "الإعلانات": "📣 إعلانات رسمية من SUBAH STUDIO",
-        "الديوانية": "☕ سوالف أهل الواحة — حياك تفضّل",
+        "شات-عام": "☕ سوالف أهل الواحة — حياك تفضّل",
         "معرض-السبح": "📿 اعرض سبحتك وقيّم سبح غيرك",
         "صور-ومقاطع": "📸 صور ومقاطع من اللعبة والمجتمع",
         "أوامر-البوت": "🤖 اكتب مستواي أو P لتشوف بطاقة لفلّك",
@@ -1074,7 +1094,7 @@ async def build_server(guild: discord.Guild):
         e = embed("🌴 حياكم الله في تاجر السبح",
                   "أهلاً بك في ديوانية **SUBAH STUDIO** 📿\n\n"
                   "📜 اقرأ **القوانين** أول\n"
-                  "☕ سوّلف معنا في **الديوانية**\n"
+                  "☕ سوّلف معنا في **شات-عام**\n"
                   "🔥 تابع **أخبار-اللعبة** والتسريبات\n"
                   "🎫 تحتاج شي؟ افتح تذكرة من **الدعم-والتذاكر**\n"
                   "🤖 اكتب **مستواي** في أوامر-البوت لتشوف لفلّك", TEAL)
@@ -1092,7 +1112,7 @@ async def build_server(guild: discord.Guild):
             "🤖 أوامر البوت",
             "📿 **مستواي** أو **P** — بطاقة لفلّك\n"
             "🏆 **مستواي @عضو** — بطاقة عضو ثاني\n"
-            "⭐ تكسب XP من سوالفك في الديوانية\n"
+            "⭐ تكسب XP من سوالفك في شات-عام\n"
             "🎫 الدعم من روم **الدعم-والتذاكر**", TEAL))
         try:
             await msg.pin()
@@ -1390,3 +1410,63 @@ async def on_member_ban(guild, user):
     if log:
         await log.send(embed=embed(
             "🚫 حظر عضو", f"حُظر {user} (`{user.id}`)", 0xD95763))
+
+
+# ---------- Extra features ----------
+_daily_claimed = {}
+_afk = {}
+
+
+async def handle_extra_commands(message):
+    text = message.content.strip()
+    low = text.lower()
+    if low in ("توب", "المتصدرين", "top", "leaderboard"):
+        data = load_xp()
+        top = sorted(data.items(), key=lambda kv: -kv[1].get("xp", 0))[:10]
+        lines = []
+        for i, (uid, rec) in enumerate(top, 1):
+            m = message.guild.get_member(int(uid))
+            name = m.display_name if m else uid
+            lines.append(f"**{i}.** {name} — لفل {rec.get('level', 1)} "
+                         f"({rec.get('xp', 0)} XP)")
+        await message.channel.send(embed=embed(
+            "🏆 متصدرين تاجر السبح", "\n".join(lines) or "لسا ما فيه أحد", SAND))
+        return True
+    if low in ("يومي", "daily"):
+        today = datetime.now(timezone.utc).date().isoformat()
+        if _daily_claimed.get(message.author.id) == today:
+            await message.channel.send("🌴 أخذت مكافأتك اليوم، تعال بكرة.")
+        else:
+            _daily_claimed[message.author.id] = today
+            data = load_xp()
+            rec = data.setdefault(str(message.author.id), {"xp": 0, "level": 1})
+            bonus = random.randint(50, 100)
+            rec["xp"] += bonus
+            save_xp(data)
+            await message.channel.send(
+                f"📿 {message.author.mention} مكافأة يومية: **+{bonus} XP**")
+        return True
+    if low.startswith("afk") or text.startswith("مشغول"):
+        reason = text.split(" ", 1)[1] if " " in text else "مشغول شوي"
+        _afk[message.author.id] = reason
+        await message.channel.send(f"💤 {message.author.mention} صار AFK: {reason}")
+        return True
+    if low in ("احصائيات", "إحصائيات", "stats"):
+        g = message.guild
+        online = sum(1 for m in g.members if m.status != discord.Status.offline)
+        await message.channel.send(embed=embed(
+            "📊 إحصائيات السيرفر",
+            f"👥 الأعضاء: {g.member_count}\n🟢 متصلين: {online}\n"
+            f"💬 الرومات: {len(g.channels)}\n🎭 الرتب: {len(g.roles)}", TEAL))
+        return True
+    return False
+
+
+@bot.tree.command(name="poll", description="تصويت سريع")
+@app_commands.describe(question="سؤال التصويت")
+async def poll(interaction: discord.Interaction, question: str):
+    msg = await interaction.channel.send(embed=embed(
+        "🗳️ تصويت", question + "\n\n✅ نعم   ❌ لا", TEAL))
+    await msg.add_reaction("✅")
+    await msg.add_reaction("❌")
+    await interaction.response.send_message("✅ نُشر التصويت.", ephemeral=True)
