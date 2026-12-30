@@ -396,6 +396,67 @@ async def make_rank_card(member, guild):
 
 
 load_xp()
+# ---------- Protection: swear filter, warnings, ban system ----------
+BAD_WORDS = [
+    "كس", "طيز", "زب", "شرموط", "قحبة", "عاهرة", "منيوك", "خول",
+    "fuck", "shit", "bitch", "asshole", "dick", "pussy", "whore",
+    "nigger", "faggot", "retard",
+]
+_warnings = {}
+_joins = []
+
+def normalize(text):
+    t = text.lower()
+    for a, b in [("أ","ا"),("إ","ا"),("آ","ا"),("ة","ه"),("ى","ي"),
+                 ("0","o"),("1","i"),("3","e"),("4","a"),("@","a"),("$","s")]:
+        t = t.replace(a, b)
+    return re.sub(r"[^a-z\u0600-\u06FF]", "", t)
+
+async def punish(message, reason):
+    key = f"{message.guild.id}:{message.author.id}"
+    _warnings[key] = _warnings.get(key, 0) + 1
+    n = _warnings[key]
+    log = find_channel(message.guild, "سجل-الإشراف")
+    if n >= 5:
+        try:
+            await message.author.ban(reason=f"SUBAH protection: {reason} x{n}")
+            action = "🚫 انحظر نهائياً (باند)"
+        except discord.HTTPException:
+            action = "⚠️ تعذر الحظر (رتبته أعلى من البوت؟)"
+    elif n == 4:
+        try:
+            await message.author.kick(reason=f"SUBAH protection: {reason} x{n}")
+            action = "👢 انطرد من السيرفر"
+        except discord.HTTPException:
+            action = "⚠️ تعذر الطرد"
+    elif n == 3:
+        try:
+            await message.author.timeout(
+                discord.utils.utcnow() + timedelta(hours=1),
+                reason=f"SUBAH protection: {reason}")
+            action = "🔇 كتم ساعة كاملة"
+        except discord.HTTPException:
+            action = "⚠️ تعذر الكتم"
+    elif n == 2:
+        try:
+            await message.author.timeout(
+                discord.utils.utcnow() + timedelta(minutes=10),
+                reason=f"SUBAH protection: {reason}")
+            action = "🔇 كتم 10 دقائق"
+        except discord.HTTPException:
+            action = "⚠️ تعذر الكتم"
+    else:
+        action = "⚠️ تحذير أول"
+    warn = await message.channel.send(
+        f"🛡️ {message.author.mention} {reason} — {action} (مخالفة {n}/5)")
+    await warn.delete(delay=8)
+    if log:
+        await log.send(embed=embed(
+            "🛡️ إجراء حماية",
+            f"العضو: {message.author.mention} (`{message.author.id}`)\n"
+            f"السبب: {reason}\nالإجراء: {action}\nالمخالفات: {n}/5", AMBER))
+
+
 bot = SubahBot()
 
 
@@ -418,6 +479,18 @@ async def on_guild_join(guild: discord.Guild):
 
 @bot.event
 async def on_member_join(member: discord.Member):
+    now = datetime.now(timezone.utc).timestamp()
+    _joins.append(now)
+    while _joins and now - _joins[0] > 60:
+        _joins.pop(0)
+    if len(_joins) >= 8:
+        log = find_channel(member.guild, "سجل-الإشراف")
+        if log:
+            await log.send(embed=embed(
+                "🚨 تنبيه غارة محتملة",
+                f"دخل {len(_joins)} أعضاء خلال دقيقة! آخرهم {member.mention}. "
+                "راجعوا الأعضاء الجدد، واقفلوا المجلس من لوحة الحماية إذا لزم.",
+                0xD95763))
     role = discord.utils.get(member.guild.roles, name="🌴 عضو الواحة")
     if role:
         try:
@@ -448,6 +521,21 @@ async def on_message(message: discord.Message):
     staff = any(r.name in ("👑 المؤسس", "🛠️ فريق التطوير", "🛡️ المشرفون", "🛡️ إداري", "👑 إدارة عليا")
                 for r in getattr(message.author, "roles", []))
     if not staff:
+        norm = normalize(message.content)
+        if any(normalize(w) in norm for w in BAD_WORDS):
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+            await punish(message, "ممنوع السب والألفاظ البذيئة")
+            return
+        if len(message.mentions) >= 5:
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+            await punish(message, "ممنوع منشن جماعي مزعج")
+            return
         if INVITE_RE.search(message.content):
             try:
                 await message.delete()
@@ -768,6 +856,57 @@ async def clear(interaction: discord.Interaction, amount: int):
     await interaction.response.defer(ephemeral=True)
     deleted = await interaction.channel.purge(limit=amount)
     await interaction.followup.send(f"🧹 حُذفت {len(deleted)} رسالة.", ephemeral=True)
+
+
+@bot.tree.command(name="ban", description="حظر عضو نهائياً")
+@app_commands.describe(member="العضو", reason="السبب")
+async def ban_cmd(interaction, member: discord.Member, reason: str = "بدون سبب"):
+    if not is_staff_member(interaction.user):
+        await interaction.response.send_message("للإدارة بس 🛡️", ephemeral=True)
+        return
+    await member.ban(reason=reason)
+    await interaction.response.send_message(f"🚫 انحظر {member} — {reason}", ephemeral=True)
+
+
+@bot.tree.command(name="kick", description="طرد عضو")
+@app_commands.describe(member="العضو", reason="السبب")
+async def kick_cmd(interaction, member: discord.Member, reason: str = "بدون سبب"):
+    if not is_staff_member(interaction.user):
+        await interaction.response.send_message("للإدارة بس 🛡️", ephemeral=True)
+        return
+    await member.kick(reason=reason)
+    await interaction.response.send_message(f"👢 انطرد {member} — {reason}", ephemeral=True)
+
+
+@bot.tree.command(name="mute", description="كتم عضو بالدقائق")
+@app_commands.describe(member="العضو", minutes="الدقائق", reason="السبب")
+async def mute_cmd(interaction, member: discord.Member, minutes: int,
+                   reason: str = "بدون سبب"):
+    if not is_staff_member(interaction.user):
+        await interaction.response.send_message("للإدارة بس 🛡️", ephemeral=True)
+        return
+    await member.timeout(discord.utils.utcnow() + timedelta(minutes=minutes),
+                         reason=reason)
+    await interaction.response.send_message(
+        f"🔇 انكتم {member} لمدة {minutes} دقيقة — {reason}", ephemeral=True)
+
+
+@bot.tree.command(name="unmute", description="فك كتم عضو")
+@app_commands.describe(member="العضو")
+async def unmute_cmd(interaction, member: discord.Member):
+    if not is_staff_member(interaction.user):
+        await interaction.response.send_message("للإدارة بس 🛡️", ephemeral=True)
+        return
+    await member.timeout(None)
+    await interaction.response.send_message(f"🔊 انفك كتم {member}", ephemeral=True)
+
+
+@bot.tree.command(name="warnings", description="عدد مخالفات عضو")
+@app_commands.describe(member="العضو")
+async def warnings_cmd(interaction, member: discord.Member):
+    n = _warnings.get(f"{interaction.guild.id}:{member.id}", 0)
+    await interaction.response.send_message(
+        f"🛡️ مخالفات {member.mention}: **{n}/5**", ephemeral=True)
 
 
 @bot.tree.command(name="ping", description="فحص سرعة البوت")
