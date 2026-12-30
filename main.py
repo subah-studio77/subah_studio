@@ -598,12 +598,33 @@ async def on_member_join(member: discord.Member):
     while _joins and now - _joins[0] > 60:
         _joins.pop(0)
     if len(_joins) >= 8:
+        # auto raid mode: slowmode + lock general, alert staff
+        general = find_channel(member.guild, "الديوانية")
+        if general:
+            try:
+                await general.edit(slowmode_delay=30)
+                await general.set_permissions(
+                    member.guild.default_role, send_messages=False)
+                await general.send(
+                    "@everyone 🛡️ فُعّلت حماية الغارات تلقائياً، "
+                    "الديوانية مقفلة مؤقتاً.")
+            except discord.HTTPException:
+                pass
         log = find_channel(member.guild, "سجل-الإشراف")
         if log:
             await log.send(embed=embed(
-                "🚨 تنبيه غارة محتملة",
-                f"دخل {len(_joins)} أعضاء خلال دقيقة! آخرهم {member.mention}. "
-                "راجعوا الأعضاء الجدد، واقفلوا المجلس من لوحة الحماية إذا لزم.",
+                "🚨 غارة محتملة — فُعّلت الحماية",
+                f"دخل {len(_joins)} أعضاء خلال دقيقة! آخرهم {member.mention}.\n"
+                "قُفلت الديوانية وتبطيء 30 ثانية تلقائياً. "
+                "افتحوها من لوحة الحماية بعد ما تهدأ.",
+                0xD95763))
+    age_days = (datetime.now(timezone.utc) - member.created_at).days
+    if age_days < 3:
+        log = find_channel(member.guild, "سجل-الإشراف")
+        if log:
+            await log.send(embed=embed(
+                "⚠️ حساب جديد جداً",
+                f"{member.mention} عمر حسابه {age_days} يوم بس — راقبوه.",
                 0xD95763))
     role = discord.utils.get(member.guild.roles, name="🌴 عضو الواحة")
     if role:
@@ -611,7 +632,7 @@ async def on_member_join(member: discord.Member):
             await member.add_roles(role, reason="Auto role")
         except discord.HTTPException:
             pass
-    ch = find_channel(member.guild, "الترحيب")
+    ch = find_channel(member.guild, "حياكم-الله")
     if ch:
         await ch.send(embed=embed(
             "🌴 عضو جديد في الواحة",
@@ -1117,6 +1138,18 @@ async def build_server(guild: discord.Guild):
 
     # dedupe + order: remove duplicate structure channels, set positions
     wanted = [ch_name for _, chans in STRUCTURE for ch_name, *_ in chans]
+    for cat_name in [c for c, _ in STRUCTURE] + list(TICKET_CATEGORIES.values()):
+        dupes = [c for c in guild.categories if c.name == cat_name]
+        for extra in dupes[1:]:
+            for ch in list(extra.channels):
+                try:
+                    await ch.edit(category=dupes[0])
+                except discord.HTTPException:
+                    pass
+            try:
+                await extra.delete(reason="duplicate category cleanup")
+            except discord.HTTPException:
+                pass
     for name in wanted:
         dupes = [c for c in guild.channels if c.name == name]
         for extra in dupes[1:]:
@@ -1331,3 +1364,29 @@ if __name__ == "__main__":
     if not token:
         raise SystemExit("DISCORD_TOKEN environment variable is not set.")
     bot.run(token)
+
+
+@bot.event
+async def on_guild_channel_delete(channel):
+    log = find_channel(channel.guild, "سجل-الإشراف")
+    if log:
+        await log.send(embed=embed(
+            "🗑️ حُذف روم", f"حُذف `{channel.name}` — راجعوا سجل التدقيق فوراً.",
+            0xD95763))
+
+
+@bot.event
+async def on_guild_role_delete(role):
+    log = find_channel(role.guild, "سجل-الإشراف")
+    if log:
+        await log.send(embed=embed(
+            "🗑️ حُذفت رتبة", f"حُذفت رتبة `{role.name}` — راجعوا سجل التدقيق فوراً.",
+            0xD95763))
+
+
+@bot.event
+async def on_member_ban(guild, user):
+    log = find_channel(guild, "سجل-الإشراف")
+    if log:
+        await log.send(embed=embed(
+            "🚫 حظر عضو", f"حُظر {user} (`{user.id}`)", 0xD95763))
