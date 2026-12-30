@@ -473,7 +473,22 @@ BAD_WORDS = [
     "fuck", "shit", "bitch", "asshole", "dick", "pussy", "whore",
     "nigger", "faggot", "retard",
 ]
-_warnings = {}
+import json as _json, os as _os
+_WARN_FILE = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "warnings.json")
+try:
+    _warnings = _json.load(open(_WARN_FILE))
+except Exception:
+    _warnings = {}
+VIOLATION_LEVELS = {1: "🟢 مستوى 1 — تنبيه", 2: "🟡 مستوى 2 — كتم 10 دقائق",
+                    3: "🟠 مستوى 3 — كتم ساعة", 4: "🔴 مستوى 4 — طرد",
+                    5: "⛔ مستوى 5 — حظر نهائي"}
+
+
+def save_warnings():
+    try:
+        _json.dump(_warnings, open(_WARN_FILE, "w"))
+    except Exception:
+        pass
 _joins = []
 
 def normalize(text):
@@ -486,7 +501,9 @@ def normalize(text):
 async def punish(message, reason):
     key = f"{message.guild.id}:{message.author.id}"
     _warnings[key] = _warnings.get(key, 0) + 1
+    save_warnings()
     n = _warnings[key]
+    level = VIOLATION_LEVELS.get(min(n, 5))
     log = find_channel(message.guild, "سجل-الإشراف")
     if n >= 5:
         try:
@@ -519,13 +536,15 @@ async def punish(message, reason):
     else:
         action = "⚠️ تحذير أول"
     warn = await message.channel.send(
-        f"🛡️ {message.author.mention} {reason} — {action} (مخالفة {n}/5)")
+        f"🛡️ {message.author.mention} {reason} — {action} ({level}، مخالفة {n}/5)")
     await warn.delete(delay=8)
     if log:
         await log.send(embed=embed(
             "🛡️ إجراء حماية",
             f"العضو: {message.author.mention} (`{message.author.id}`)\n"
-            f"السبب: {reason}\nالإجراء: {action}\nالمخالفات: {n}/5", AMBER))
+            f"السبب: {reason}\nالرسالة: {message.content[:200]}\n"
+            f"الروم: {message.channel.mention}\nالإجراء: {action}\n"
+            f"المستوى: {level} (مخالفة {n}/5)", AMBER))
 
 
 # ---------- Smart system ----------
@@ -1450,6 +1469,15 @@ async def handle_extra_commands(message):
         reason = text.split(" ", 1)[1] if " " in text else "مشغول شوي"
         _afk[message.author.id] = reason
         await message.channel.send(f"💤 {message.author.mention} صار AFK: {reason}")
+        return True
+    if text.startswith("مخالفات"):
+        target = message.mentions[0] if message.mentions else message.author
+        n = _warnings.get(f"{message.guild.id}:{target.id}", 0)
+        await message.channel.send(embed=embed(
+            "🛡️ سجل المخالفات",
+            f"{target.mention}: **{n} مخالفة**\n"
+            + (VIOLATION_LEVELS.get(min(n, 5)) if n else "🟢 سجل نظيف، ما عليه شي"),
+            AMBER))
         return True
     if low in ("احصائيات", "إحصائيات", "stats"):
         g = message.guild
