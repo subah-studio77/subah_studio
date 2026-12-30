@@ -477,7 +477,9 @@ async def on_message(message: discord.Message):
                 pass
             dq.clear()
     await award_xp(message)
-    if message.content.strip().lower() in ("p", "!p", "لفل", "rank"):
+    _cmd = message.content.strip().lower()
+    _cmd_word = _cmd.split()[0].strip("!/.") if _cmd.split() else ""
+    if _cmd_word in ("p", "لفل", "مستواي", "مستوى", "رانك", "rank", "level", "xp"):
         target = message.mentions[0] if message.mentions else message.author
         card = await make_rank_card(target, message.guild)
         await message.channel.send(file=card)
