@@ -233,7 +233,14 @@ class PriorityView(discord.ui.View):
 class TicketView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-        self.add_item(TicketSelect())
+
+    @discord.ui.button(label="اضغط هنا لفتح تذكرة", emoji="🎫",
+                       style=discord.ButtonStyle.primary, custom_id="ticket:open")
+    async def open_btn(self, interaction: discord.Interaction, button):
+        view = discord.ui.View(timeout=120)
+        view.add_item(TicketSelect())
+        await interaction.response.send_message(
+            "🌴 اختر نوع تذكرتك:", view=view, ephemeral=True)
 
 
 class CloseTicketView(discord.ui.View):
@@ -1313,10 +1320,10 @@ def rules_embed():
 
 
 def ticket_embed():
-    e = embed("🎫 الدعم والتذاكر",
-              "حياك الله 🌴 اختر نوع التذكرة من القائمة تحت، "
-              "وبيفتح لك روم سري بينك وبين الإدارة.\n"
-              "🔒 لا ترسل كلمة مرورك أبداً.",
+    e = embed("",
+              "# لفتح تذكرة اضغط\n# على الزر اللي تحت 🎫\n"
+              "بيفتح لك روم سري بينك وبين الإدارة 🔒\n"
+              "لا ترسل كلمة مرورك أبداً.",
               SAND)
     e.set_image(url="attachment://ticket-banner.jpg")
     return e
