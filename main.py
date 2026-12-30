@@ -618,7 +618,7 @@ class ProtectionView(discord.ui.View):
         if ch:
             await ch.set_permissions(interaction.guild.default_role,
                                      send_messages=False)
-            await ch.send("🔒 قُفل المجلس مؤقتاً بقرار الإدارة.")
+            await ch.send("@everyone 🔒 قُفل المجلس مؤقتاً بقرار الإدارة العليا.")
         await interaction.response.send_message("🔒 قُفل المجلس العام.", ephemeral=True)
 
     @discord.ui.button(label="فتح المجلس العام", emoji="🔓",
@@ -630,7 +630,7 @@ class ProtectionView(discord.ui.View):
         if ch:
             await ch.set_permissions(interaction.guild.default_role,
                                      send_messages=True)
-            await ch.send("🔓 فُتح المجلس، حياكم 🌴")
+            await ch.send("@everyone 🔓 فُتح المجلس، حياكم في الواحة 🌴")
         await interaction.response.send_message("🔓 فُتح المجلس العام.", ephemeral=True)
 
     @discord.ui.button(label="تنظيف آخر 50 رسالة", emoji="🧹",
@@ -643,6 +643,100 @@ class ProtectionView(discord.ui.View):
         await interaction.response.send_message(
             f"🧹 حُذفت {len(deleted)} رسالة من المجلس العام.", ephemeral=True)
 
+    @discord.ui.button(label="قفل كل الرومات", emoji="🚨",
+                       style=discord.ButtonStyle.danger, custom_id="prot:lockall", row=1)
+    async def lockall(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        n = 0
+        for ch in interaction.guild.text_channels:
+            if "الحماية" in ch.name or "مجلس-الإدارة" in ch.name:
+                continue
+            try:
+                await ch.set_permissions(interaction.guild.default_role,
+                                         send_messages=False)
+                n += 1
+            except discord.HTTPException:
+                pass
+        general = find_channel(interaction.guild, "المجلس-العام")
+        if general:
+            await general.send("@everyone 🚨 قُفلت كل الرومات مؤقتاً بقرار الإدارة العليا.")
+        await interaction.response.send_message(f"🚨 قُفلت {n} روم.", ephemeral=True)
+
+    @discord.ui.button(label="فتح كل الرومات", emoji="✅",
+                       style=discord.ButtonStyle.success, custom_id="prot:unlockall", row=1)
+    async def unlockall(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        readonly = ("الترحيب", "القوانين", "الإعلانات", "التسريبات", "افتح-تذكرة")
+        n = 0
+        for ch in interaction.guild.text_channels:
+            if any(r in ch.name for r in readonly):
+                continue
+            try:
+                await ch.set_permissions(interaction.guild.default_role,
+                                         send_messages=True)
+                n += 1
+            except discord.HTTPException:
+                pass
+        general = find_channel(interaction.guild, "المجلس-العام")
+        if general:
+            await general.send("@everyone ✅ فُتحت الرومات، حياكم 🌴")
+        await interaction.response.send_message(f"✅ فُتحت {n} روم.", ephemeral=True)
+
+    @discord.ui.button(label="وضع الغارة", emoji="🛡️",
+                       style=discord.ButtonStyle.danger, custom_id="prot:raid", row=2)
+    async def raid(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        ch = find_channel(interaction.guild, "المجلس-العام")
+        if ch:
+            await ch.edit(slowmode_delay=30)
+            await ch.send("@everyone 🛡️ فُعّل وضع الغارة: رسالة كل 30 ثانية.")
+        await interaction.response.send_message("🛡️ وضع الغارة شغال.", ephemeral=True)
+
+    @discord.ui.button(label="إلغاء وضع الغارة", emoji="🌴",
+                       style=discord.ButtonStyle.success, custom_id="prot:unraid", row=2)
+    async def unraid(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        ch = find_channel(interaction.guild, "المجلس-العام")
+        if ch:
+            await ch.edit(slowmode_delay=0)
+            await ch.send("@everyone 🌴 أُلغي وضع الغارة، رجعنا طبيعي.")
+        await interaction.response.send_message("🌴 أُلغي وضع الغارة.", ephemeral=True)
+
+    @discord.ui.button(label="إعلان طوارئ", emoji="📣",
+                       style=discord.ButtonStyle.primary, custom_id="prot:alert", row=3)
+    async def alert(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        ch = find_channel(interaction.guild, "الإعلانات")
+        if ch:
+            await ch.send("@everyone", embed=embed(
+                "📣 تنبيه من الإدارة العليا",
+                "انتبهوا يا أهل الواحة 🌴 فيه تحديث مهم جاي، تابعوا الإعلانات.", AMBER))
+        await interaction.response.send_message("📣 نُشر إعلان الطوارئ.", ephemeral=True)
+
+    @discord.ui.button(label="مسح كل المخالفات", emoji="🧽",
+                       style=discord.ButtonStyle.secondary, custom_id="prot:clearwarn", row=3)
+    async def clearwarn(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        _warnings.clear()
+        await interaction.response.send_message("🧽 مُسحت كل المخالفات، صفحة جديدة.", ephemeral=True)
+
+    @discord.ui.button(label="أعلى المخالفين", emoji="📊",
+                       style=discord.ButtonStyle.secondary, custom_id="prot:topwarn", row=3)
+    async def topwarn(self, interaction, button):
+        if not await self._guard(interaction):
+            return
+        items = sorted(_warnings.items(), key=lambda x: -x[1])[:10]
+        body = "\n".join(f"<@{k.split(':')[1]}> — {v}/5" for k, v in items) or "ما فيه مخالفات 🎉"
+        await interaction.response.send_message(
+            embed=embed("📊 أعلى المخالفين", body, AMBER), ephemeral=True)
+
+
 
 def protection_embed():
     e = embed("🛡️ لوحة الحماية — الإدارة العليا",
@@ -650,7 +744,11 @@ def protection_embed():
               "🤖 **حالة البوت** — سرعة وأعداد السيرفر\n"
               "🔒 **قفل المجلس العام** — وقت الطوارئ والسبام\n"
               "🔓 **فتح المجلس العام** — رجوع الوضع الطبيعي\n"
-              "🧹 **تنظيف** — حذف آخر 50 رسالة من المجلس\n\n"
+              "🧹 **تنظيف** — حذف آخر 50 رسالة من المجلس\n"
+              "🚨 **قفل/فتح كل الرومات** — طوارئ شاملة مع منشن عام\n"
+              "🛡️ **وضع الغارة** — تبطيء المجلس 30 ثانية\n"
+              "📣 **إعلان طوارئ** — تنبيه @everyone في الإعلانات\n"
+              "🧽 **مسح المخالفات** و📊 **أعلى المخالفين**\n\n"
               "الحماية التلقائية شغالة دايماً: حذف دعوات السيرفرات، "
               "كتم السبام، وسجل إشراف كامل.",
               TEAL_DARK)
