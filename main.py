@@ -1250,7 +1250,9 @@ async def build_server(guild: discord.Guild):
         cat = discord.utils.get(guild.categories, name=cat_name)
         if cat:
             try:
-                await cat.edit(position=pos)
+                if cat.position != pos:
+                    await cat.edit(position=pos)
+                    await asyncio.sleep(0.5)
             except discord.HTTPException:
                 pass
             pos += 1
@@ -1258,7 +1260,9 @@ async def build_server(guild: discord.Guild):
                 ch = discord.utils.get(guild.channels, name=ch_name)
                 if ch:
                     try:
-                        await ch.edit(category=cat, position=pos)
+                        if ch.category_id != cat.id or ch.position != pos:
+                            await ch.edit(category=cat, position=pos)
+                            await asyncio.sleep(0.5)
                     except discord.HTTPException:
                         pass
                     pos += 1
@@ -1266,7 +1270,9 @@ async def build_server(guild: discord.Guild):
         cat = discord.utils.get(guild.categories, name=cat_name)
         if cat:
             try:
-                await cat.edit(position=pos)
+                if cat.position != pos:
+                    await cat.edit(position=pos)
+                    await asyncio.sleep(0.5)
             except discord.HTTPException:
                 pass
             pos += 1
@@ -1291,6 +1297,7 @@ async def build_server(guild: discord.Guild):
                     await guild.create_custom_emoji(
                         name=emoji_name, image=z.read(name),
                         reason="SUBAH STUDIO emoji pack")
+                    await asyncio.sleep(2)
                 except discord.HTTPException as e:
                     print("emoji upload failed", emoji_name, e)
     except Exception as e:
