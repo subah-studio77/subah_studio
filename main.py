@@ -68,6 +68,7 @@ STRUCTURE = [
         ("🛡️・الحماية", "text", True, True),
         ("👑・غرفة-الإدارة", "text", False, True),
         ("🧾・سجل-الإشراف", "text", False, True),
+        ("🗂️・سجلات", "text", False, True),
         ("🤖・سجل-البوتات", "text", False, True),
     ]),
 ]
@@ -511,12 +512,25 @@ def normalize(text):
         t = t.replace(a, b)
     return re.sub(r"[^a-z\u0600-\u06FF]", "", t)
 
-async def punish(message, reason, points=1):
+async def punish(message, reason, kind="خفيفة"):
     key = f"{message.guild.id}:{message.author.id}"
-    _warnings[key] = _warnings.get(key, 0) + points
+    rec = _warnings.get(key)
+    if not isinstance(rec, dict):
+        rec = {"قوية": 0, "متوسطة": 0, "خفيفة": 0, "history": []}
+    rec[kind] = rec.get(kind, 0) + 1
+    rec.setdefault("history", []).append(
+        {"kind": kind, "reason": reason, "text": message.content[:150],
+         "at": datetime.now(timezone.utc).isoformat()})
+    _warnings[key] = rec
     save_warnings()
-    n = _warnings[key]
-    lvl = level_for_points(n)
+    n = rec[kind]
+    # punishment by type + count of same type
+    if kind == "قوية":
+        lvl = 5 if n >= 3 else 4 if n == 2 else 3
+    elif kind == "متوسطة":
+        lvl = 4 if n >= 4 else 3 if n == 3 else 2 if n == 2 else 1
+    else:
+        lvl = 3 if n >= 5 else 2 if n >= 3 else 1
     level = VIOLATION_LEVELS[lvl]
     log = find_channel(message.guild, "سجل-الإشراف")
     if lvl >= 5:
@@ -550,7 +564,7 @@ async def punish(message, reason, points=1):
     else:
         action = "⚠️ تحذير أول"
     warn = await message.channel.send(
-        f"🛡️ {message.author.mention} {reason} — {action} ({level}، نقاط {n}/10)")
+        f"🛡️ {message.author.mention} {reason} — {action} ({level}، {kind} ×{n})")
     await warn.delete(delay=8)
     if log:
         await log.send(embed=embed(
@@ -558,7 +572,7 @@ async def punish(message, reason, points=1):
             f"العضو: {message.author.mention} (`{message.author.id}`)\n"
             f"السبب: {reason}\nالرسالة: {message.content[:200]}\n"
             f"الروم: {message.channel.mention}\nالإجراء: {action}\n"
-            f"المستوى: {level} (نقاط {n}/10)", AMBER))
+            f"المستوى: {level} ({kind} ×{n})", AMBER))
 
 
 # ---------- Smart system ----------
@@ -695,21 +709,21 @@ async def on_message(message: discord.Message):
                 await message.delete()
             except discord.HTTPException:
                 pass
-            await punish(message, "سب قوي وبذيء", points=3)
+            await punish(message, "سب قوي وبذيء", kind="قوية")
             return
         if any(normalize(w) in norm for w in MILD_WORDS):
             try:
                 await message.delete()
             except discord.HTTPException:
                 pass
-            await punish(message, "إهانة / سب خفيف", points=1)
+            await punish(message, "إهانة / سب خفيف", kind="خفيفة")
             return
         if len(message.mentions) >= 5:
             try:
                 await message.delete()
             except discord.HTTPException:
                 pass
-            await punish(message, "منشن جماعي مزعج", points=2)
+            await punish(message, "منشن جماعي مزعج", kind="متوسطة")
             return
         if INVITE_RE.search(message.content):
             try:
@@ -753,7 +767,7 @@ async def on_message(message: discord.Message):
                 await message.delete()
             except discord.HTTPException:
                 pass
-            await punish(message, "تكرار مزعج", points=1)
+            await punish(message, "تكرار مزعج", kind="خفيفة")
             return
     await award_xp(message)
     if await handle_extra_commands(message):
@@ -1491,13 +1505,24 @@ async def handle_extra_commands(message):
         _afk[message.author.id] = reason
         await message.channel.send(f"💤 {message.author.mention} صار AFK: {reason}")
         return True
+    if text.startswith("سجل") and "سجلات" in message.channel.name:
+        target = message.mentions[0] if message.mentions else message.author
+        await message.channel.send("🖨️ جاري طباعة الورقة…")
+        rec = _warnings.get(f"{message.guild.id}:{target.id}", {})
+        if not isinstance(rec, dict):
+            rec = {}
+        card = make_record_card(target, rec)
+        await message.channel.send(file=discord.File(card, filename="record.png"))
+        return True
     if text.startswith("مخالفات"):
         target = message.mentions[0] if message.mentions else message.author
-        n = _warnings.get(f"{message.guild.id}:{target.id}", 0)
+        rec = _warnings.get(f"{message.guild.id}:{target.id}", {})
+        if not isinstance(rec, dict):
+            rec = {}
         await message.channel.send(embed=embed(
             "🛡️ سجل المخالفات",
-            f"{target.mention}: **{n} نقطة مخالفات**\n"
-            + (VIOLATION_LEVELS[level_for_points(n)] if n else "🟢 سجل نظيف، ما عليه شي"),
+            f"{target.mention}\n🔴 قوية: {rec.get('قوية', 0)} | "
+            f"🟡 متوسطة: {rec.get('متوسطة', 0)} | 🟢 خفيفة: {rec.get('خفيفة', 0)}",
             AMBER))
         return True
     if low in ("احصائيات", "إحصائيات", "stats"):
@@ -1519,3 +1544,49 @@ async def poll(interaction: discord.Interaction, question: str):
     await msg.add_reaction("✅")
     await msg.add_reaction("❌")
     await interaction.response.send_message("✅ نُشر التصويت.", ephemeral=True)
+
+
+def make_record_card(member, rec):
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = 1000, 640
+    img = Image.new("RGB", (W, H), (244, 237, 225))
+    d = ImageDraw.Draw(img)
+    font_path = os.path.join(ASSETS, "arabic-bold.ttf")
+    def F(size):
+        try:
+            return ImageFont.truetype(font_path, size)
+        except Exception:
+            return ImageFont.load_default()
+    d.rectangle([0, 0, W, 110], fill=(11, 59, 69))
+    d.text((W - 40, 55), "سجل عضو — SUBAH STUDIO", font=F(40),
+           fill=(244, 237, 225), anchor="rm", direction="rtl", language="ar")
+    joined = member.joined_at.strftime("%Y-%m-%d") if member.joined_at else "-"
+    created = member.created_at.strftime("%Y-%m-%d")
+    lines = [
+        f"الاسم: {member.display_name}",
+        f"الحساب: {member.name}",
+        f"دخل السيرفر: {joined}",
+        f"إنشاء الحساب: {created}",
+        f"مخالفات قوية: {rec.get('قوية', 0)}",
+        f"مخالفات متوسطة: {rec.get('متوسطة', 0)}",
+        f"مخالفات خفيفة: {rec.get('خفيفة', 0)}",
+    ]
+    y = 160
+    for line in lines:
+        d.text((W - 50, y), line, font=F(34), fill=(20, 40, 48),
+               anchor="rm", direction="rtl", language="ar")
+        y += 58
+    hist = rec.get("history", [])[-3:]
+    if hist:
+        d.text((W - 50, y + 10), "آخر المخالفات:", font=F(32),
+               fill=(201, 123, 45), anchor="rm", direction="rtl", language="ar")
+        y += 70
+        for h in hist:
+            d.text((W - 50, y), f"- {h.get('kind')}: {h.get('reason')}",
+                   font=F(28), fill=(20, 40, 48), anchor="rm",
+                   direction="rtl", language="ar")
+            y += 48
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return buf
