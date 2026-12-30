@@ -223,6 +223,12 @@ async def on_ready():
 
 
 @bot.event
+async def on_guild_join(guild: discord.Guild):
+    """Auto-build the whole server the moment the bot joins — no commands needed."""
+    await build_server(guild)
+
+
+@bot.event
 async def on_member_join(member: discord.Member):
     role = discord.utils.get(member.guild.roles, name="🌴 عضو الواحة")
     if role:
@@ -290,13 +296,8 @@ def is_staff(interaction: discord.Interaction) -> bool:
         interaction.user.id == interaction.guild.owner_id
 
 
-@bot.tree.command(name="setup-server", description="إنشاء رتب وقنوات سيرفر تاجر السبح كاملة")
-async def setup_server(interaction: discord.Interaction):
-    if not is_staff(interaction):
-        await interaction.response.send_message("ذا الأمر للإدارة فقط.", ephemeral=True)
-        return
-    await interaction.response.defer(ephemeral=True)
-    guild = interaction.guild
+async def build_server(guild: discord.Guild):
+    """Create all roles/channels. Idempotent. Returns list of created items."""
     created = []
 
     for name, colour, hoist in ROLES:
@@ -352,6 +353,16 @@ async def setup_server(interaction: discord.Interaction):
     if ticket_ch and not [m async for m in ticket_ch.history(limit=1)]:
         await ticket_ch.send(embed=ticket_embed(), view=TicketView())
 
+    return created
+
+
+@bot.tree.command(name="setup-server", description="إنشاء رتب وقنوات سيرفر تاجر السبح كاملة")
+async def setup_server(interaction: discord.Interaction):
+    if not is_staff(interaction):
+        await interaction.response.send_message("ذا الأمر للإدارة فقط.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    created = await build_server(interaction.guild)
     summary = "\n".join(f"• {c}" for c in created) if created else "كل شي موجود أصلاً ✅"
     await interaction.followup.send(
         embed=embed("✅ اكتمل إعداد السيرفر", summary[:3900]), ephemeral=True)
