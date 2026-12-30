@@ -1256,6 +1256,31 @@ async def build_server(guild: discord.Guild):
             except discord.HTTPException:
                 pass
             pos += 1
+
+    # custom emoji pack (32) in logo colours
+    try:
+        import urllib.request, zipfile
+        pack = os.path.join(ASSETS, "emojis.zip")
+        if not os.path.exists(pack):
+            urllib.request.urlretrieve(
+                "https://muse.ai/files/1583791678146156/1890509849069403/9vqgvd4ilmicmp6qj9apco7y/emojis.zip",
+                pack)
+        existing = {e.name for e in guild.emojis}
+        with zipfile.ZipFile(pack) as z:
+            for name in z.namelist():
+                if not name.endswith(".png"):
+                    continue
+                emoji_name = "subah_" + os.path.splitext(os.path.basename(name))[0]
+                if emoji_name in existing:
+                    continue
+                try:
+                    await guild.create_custom_emoji(
+                        name=emoji_name, image=z.read(name),
+                        reason="SUBAH STUDIO emoji pack")
+                except discord.HTTPException:
+                    pass
+    except Exception:
+        pass
     prot_ch = find_channel(guild, "الحماية")
     if prot_ch:
         async for m in prot_ch.history(limit=20):
