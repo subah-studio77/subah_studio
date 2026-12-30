@@ -333,6 +333,10 @@ async def open_ticket(interaction: discord.Interaction, label: str, answers=None
         view=CloseTicketView())
     await interaction.response.send_message(
         f"✅ انفتحت تذكرتك: {ch.mention}", ephemeral=True)
+    try:
+        await smart_ticket_assistant(ch, interaction.user, label, answers)
+    except Exception:
+        pass
 
 
 class SubahBot(commands.Bot):
@@ -1754,6 +1758,25 @@ async def rebuild_from_zero(guild):
         except discord.HTTPException:
             pass
     await build_server(guild)
+
+
+SMART_TICKET_Q = {
+    "استفسارات": "وش سؤالك بالضبط؟ وإذا عن اللعبة، عن أي جزء؟",
+    "شكاوي": "مين الطرف الثاني؟ ومتى صار الموضوع؟",
+    "دعم عام": "وش المشكلة بالضبط؟ ومتى بدت؟",
+    "بلاغ عن لاعب": "وش اسم اللاعب؟ وعندك صورة أو دليل؟",
+    "تقديم مختبر": "كم ساعة تلعب يومياً؟ وعلى أي جهاز؟",
+    "تقديم مشرف": "كم عمرك؟ وكم ساعة تقدر تتواجد يومياً؟",
+    "صانع محتوى وشراكة": "وش رابط قناتك؟ وكم عدد متابعينك؟",
+}
+
+
+async def smart_ticket_assistant(channel, member, kind, answers):
+    q = SMART_TICKET_Q.get(kind, "عطنا تفاصيل أكثر عشان نساعدك أسرع.")
+    await channel.send(embed=embed(
+        "🤖 المساعد الذكي",
+        f"{member.mention} قبل ما يرد الإداري، جاوبني:\n**{q}**\n"
+        "إجابتك بتساعدنا نحلّل طلبك ونحدد أولويته.", TURQUOISE))
 
 if __name__ == "__main__":
     token = os.environ.get("DISCORD_TOKEN") or os.environ.get("TOKEN")
